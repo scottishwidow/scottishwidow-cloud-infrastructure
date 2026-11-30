@@ -15,6 +15,6 @@ misconfiguration:
   scanners:
     - terraform
     - ansible
-  checks-bundle-repository: ghcr.io/aquasecurity/trivy-checks:2.3.0@sha256:3eae4436560566e77115396d0221a64e0cd86d94a3b45203f8ae3f9a85c027cd
+  checks-bundle-repository: ghcr.io/aquasecurity/trivy-checks:2.3.1@sha256:86828ce0081e17edc9f6b072e157501c59a42909e6b944a4ef2cfd564d46f462
   terraform:
     exclude-downloaded-modules: false
