@@ -1,4 +1,20 @@
 ---
+- name: Require a Hunt Host in the inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Fail when the inventory holds no Hunt Host
+      ansible.builtin.assert:
+        that:
+          - groups['hunt_hosts'] | default([]) | length > 0
+        fail_msg: >-
+          The inventory holds no running Hunt Host. Apply the hunt root first:
+          atmos workflow apply-hunt -f honeynet.
+        quiet: true
+
 - name: Verify that a hunt reads the Corpus from the Hunt Host
   hosts: hunt_hosts
   gather_facts: false
@@ -235,7 +251,8 @@
                 any_value(flow_id) AS flow_id,
                 any_value(src_ip) AS src_ip,
                 any_value(src_port) AS src_port,
-                round(any_value(epoch(session_start) - epoch(flow_start)), 3) AS session_start_offset_seconds
+                round(any_value(epoch(session_start) - epoch(flow_start)), 3) AS session_start_offset_seconds,
+                bool_and(verification) AS verification
             FROM flow_sessions
             WHERE dt = DATE '{{ verify_probe.dt }}'
               AND host = '{{ verify_probe.host | replace("'", "''") }}'
@@ -263,6 +280,17 @@
           {{ verify_probe_flow.src_ip }}:{{ verify_probe_flow.src_port }} to Cowrie session
           {{ verify_probe.session }}. The session starts {{ verify_probe_flow.session_start_offset_seconds }} s
           after the flow.
+
+    - name: Require the probe session and its flow to be marked as verification traffic
+      ansible.builtin.assert:
+        that:
+          - verify_probe_flow.verification | default(false) | bool
+        fail_msg: >-
+          flow_sessions does not mark Cowrie session {{ verify_probe.session }} on {{ verify_probe.host }},
+          dt={{ verify_probe.dt }} as verification traffic. Result: {{ verify_probe_flow }}.
+          Compare the corpus_views_verification_* values with the Honeynet verify.yml.
+        success_msg: >-
+          flow_sessions marks Cowrie session {{ verify_probe.session }} as verification traffic.
 
     - name: Count the closed Cowrie sessions that have a duration
       ansible.builtin.command:

@@ -141,7 +141,8 @@ Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the 
 | Root | Stack component | Owns |
 | --- | --- | --- |
 | `bootstrap/` | `hetzner/honeynet/bootstrap` | The Hetzner SSH key and the Sensor public IPv4. It keeps its state locally. |
-| [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | The Corpus bucket, the Address Registry bucket, the Sensor writer role and the Roles Anywhere trust anchor |
+| [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | The Corpus bucket and the Address Registry bucket |
+| [`live/aws/honeynet/sensor_writer/`](../../aws/honeynet/sensor_writer/README.md) | `aws/honeynet/sensor_writer` | The Sensor writer role and the Roles Anywhere trust anchor |
 | `network/` | `hetzner/honeynet/network` | The network `10.20.0.0/24` and its route to the Sensor |
 | `sensor/` | `hetzner/honeynet/sensor` | The Sensor, its firewall and the Log Volume |
 | `honeypots/` | `hetzner/honeynet/honeypots` | `honeypot-1` |
@@ -149,12 +150,12 @@ Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the 
 
 ## Workflows
 
-The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt` and `refresh-address-registry` also need `HONEYNET_HCLOUD_TOKEN`.
+The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt`, `refresh-address-registry` and `destroy-corpus` also need `HONEYNET_HCLOUD_TOKEN`.
 
 | Workflow | Does |
 | --- | --- |
-| `apply` | Applies `bootstrap`, generates the Sensor CA, then applies `corpus`, `network`, `sensor`, `honeypots` and `hunt`, in that order. |
-| `destroy` | Destroys `hunt`, `honeypots`, `sensor`, `network` and `bootstrap`, in that order, then deletes `pki/`. It never destroys `corpus`. |
+| `apply` | Applies `bootstrap`, generates the Sensor CA, then applies `corpus`, `sensor_writer`, `network`, `sensor`, `honeypots` and `hunt`, in that order. |
+| `destroy` | Destroys `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap`, in that order, then deletes `pki/`. It never destroys `corpus`. |
 | `configure` | Writes the inventory from the Terraform outputs, then runs `site.yml`. |
 | `verify` | Runs `verify.yml` against the Sensor and the Honeypots. |
 | `apply-hunt` | Applies `hunt` alone. |
@@ -172,12 +173,12 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
 3. Provision and configure:
 
    ```sh
-   atmos workflow apply -f honeynet      # bootstrap, Sensor CA, corpus, network, sensor, honeypots, hunt
+   atmos workflow apply -f honeynet      # bootstrap, Sensor CA, corpus, sensor_writer, network, sensor, honeypots, hunt
    atmos workflow configure -f honeynet  # writes the inventory, runs site.yml, issues the Sensor certificate
    atmos workflow verify -f honeynet     # runs verify.yml
    ```
 
-   `bootstrap` creates the Hetzner SSH key and the Sensor public IPv4, and keeps its state locally. The `corpus` root reads this address by name, so `bootstrap` comes before `corpus`.
+   `bootstrap` creates the Hetzner SSH key and the Sensor public IPv4, and keeps its state locally. The `sensor_writer` root reads this address by name, so `bootstrap` comes before `sensor_writer`.
 
 4. Configure and verify the Hunt Host:
 
@@ -188,21 +189,27 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
 
    Run `verify` before `verify-hunt`. `verify-hunt` reads the Session Evidence probe that `verify` sends, and it finds only a probe from the last 7 days.
 
-The order is fixed:
-
-1. The `apply` workflow generates the Sensor CA in `pki/` on the workstation after `bootstrap` and before `corpus`, if `pki/ca.crt` does not exist. The CA private key does not leave the workstation.
-2. The `corpus` apply registers the CA certificate as the Roles Anywhere trust anchor.
-3. The `configure` workflow generates the Sensor private key on the Sensor and issues a new Sensor certificate from the CA. Each run issues a new certificate. Nothing on the Sensor renews it.
-
-To plan one root, run Atmos directly. The `corpus` root reads `pki/ca.crt` and the Sensor primary IP at plan, so `pki/` and `bootstrap` must exist:
+A workflow stops at the first step that fails, and Atmos prints the command to resume it. Fix the cause, then resume from the failed step. The step names are in [`stacks/workflows/honeynet.yaml`](../../../stacks/workflows/honeynet.yaml). Example:
 
 ```sh
-atmos terraform plan aws/honeynet/corpus -s honeynet
+atmos workflow apply -f honeynet --from-step apply-hunt
+```
+
+The order is fixed:
+
+1. The `apply` workflow generates the Sensor CA in `pki/` on the workstation after `bootstrap` and before `sensor_writer`, if `pki/ca.crt` does not exist. The CA private key does not leave the workstation.
+2. The `sensor_writer` apply registers the CA certificate as the Roles Anywhere trust anchor.
+3. The `configure` workflow generates the Sensor private key on the Sensor and issues a new Sensor certificate from the CA. Each run issues a new certificate. Nothing on the Sensor renews it.
+
+To plan one root, run Atmos directly. The `sensor_writer` root reads `pki/ca.crt` and the Sensor primary IP at plan, so `pki/` and `bootstrap` must exist:
+
+```sh
+atmos terraform plan aws/honeynet/sensor_writer -s honeynet
 ```
 
 ### Teardown
 
-The `destroy` workflow removes `hunt`, `honeypots`, `sensor`, `network` and `bootstrap` in that order, then deletes `pki/`. It never destroys `corpus`, so the Corpus keeps 13 months of telemetry. The next `apply` generates a new CA, and Hetzner gives the Sensor a new address. `corpus` puts that address in the writer role permission policy. See [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) and [ADR-0023](../../../docs/adr/0023-the-bootstrap-root-is-disposable-and-the-sensor-address-is-read-at-apply.md).
+The `destroy` workflow removes `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap` in that order, then deletes `pki/`. It never destroys `corpus`, so the Corpus keeps 13 months of telemetry. The next `apply` generates a new CA, and Hetzner gives the Sensor a new address. `sensor_writer` puts that address in the writer role permission policy. See [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) and [ADR-0023](../../../docs/adr/0023-the-bootstrap-root-is-disposable-and-the-sensor-address-is-read-at-apply.md).
 
 The workflow does not turn off delete protection. Do these steps by hand first:
 
@@ -225,11 +232,11 @@ The workflow does not turn off delete protection. Do these steps by hand first:
 
 A full teardown deletes the Corpus, all retained telemetry and the Address Registry. This is not the normal procedure. [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) keeps `corpus` across a Teardown.
 
-`destroy-corpus` is the only workflow that destroys `corpus`. The `corpus` root reads `pki/ca.crt` and the Sensor primary IP, so run it while `pki/` and `bootstrap` still exist. Run each step in this order:
+`destroy-corpus` is the only workflow that destroys `corpus`. It needs no Hetzner resource and no `pki/`, so you can run it before or after a [Teardown](#teardown). Run each step in this order:
 
 1. Empty the Corpus bucket and the Address Registry bucket by hand, including all object versions and delete markers. The buckets are versioned. `destroy-corpus` does not empty them, and it stops with an error while a bucket holds objects.
 2. `atmos workflow destroy-corpus -f honeynet`
-3. Do the [Teardown](#teardown). This also deletes the Hetzner SSH key.
+3. Do the [Teardown](#teardown), if the Honeynet exists. This also deletes the Hetzner SSH key.
 
 ## Operation
 
@@ -275,7 +282,7 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - To add a honeypot port, add it to `honeypot_tcp_ports` in the Sensor root. If the port is below 1024, also map it in `honeypot_port_redirects` in `stacks/_honeynet-defaults.yaml`.
 - Do not open Containment. Send new outbound protocols to the Sinkhole.
 - The Honeynet collects no malware samples.
-- To revoke the Sensor credential, see [Operation](../../aws/honeynet/corpus/README.md#operation) in the `corpus` README. There is no CRL.
+- To revoke the Sensor credential, see [Operation](../../aws/honeynet/sensor_writer/README.md#operation) in the `sensor_writer` README. There is no CRL.
 - The Log Volume has delete protection. To destroy the Sensor and keep the logs, run `atmos terraform state rm hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this` before the `destroy` workflow. Before the next `apply`, import it again with `atmos terraform import hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this <volume_id>`.
 - To delete the Log Volume, set `delete_protection = false` on the `sensor_log_volume` module, apply `sensor`, then run the `destroy` workflow.
 - Every banner and identity comes from `honeypot_persona` in `ansible/playbooks/group_vars/all.yml`. Do not set a banner in a role.
@@ -290,3 +297,5 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - [ADR-0025](../../../docs/adr/0025-every-honeypot-service-claims-one-ubuntu-persona.md): the Persona
 - [ADR-0019](../../../docs/adr/0019-the-sensor-holds-no-long-lived-aws-credential.md): the Sensor credential
 - [ADR-0024](../../../docs/adr/0024-the-address-registry-lives-outside-the-corpus.md): the Address Registry
+- [ADR-0026](../../../docs/adr/0026-the-hostile-hosts-run-on-hetzner-and-the-retained-data-on-aws.md): the split between Hetzner and AWS
+- [ADR-0027](../../../docs/adr/0027-the-sensor-writer-is-disposable-and-the-corpus-root-stands-alone.md): the Sensor writer root

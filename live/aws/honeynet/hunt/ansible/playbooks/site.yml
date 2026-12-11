@@ -1,4 +1,20 @@
 ---
+- name: Require a Hunt Host in the inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  tasks:
+    - name: Fail when the inventory holds no Hunt Host
+      ansible.builtin.assert:
+        that:
+          - groups['hunt_hosts'] | default([]) | length > 0
+        fail_msg: >-
+          The inventory holds no running Hunt Host. Apply the hunt root first:
+          atmos workflow apply-hunt -f honeynet.
+        quiet: true
+
 - name: Configure the Hunt Host
   hosts: hunt_hosts
   gather_facts: false

@@ -8,6 +8,7 @@ components:
   terraform:
     hetzner/honeynet/bootstrap: {}
     aws/honeynet/corpus: {}
+    aws/honeynet/sensor_writer: {}
     hetzner/honeynet/network: {}
     hetzner/honeynet/sensor:
       vars: !include ../live/hetzner/honeynet/sensor/terraform.tfvars

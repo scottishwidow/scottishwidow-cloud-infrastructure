@@ -1,6 +1,6 @@
 workflows:
   apply:
-    description: Apply bootstrap, the Sensor CA, corpus, network, sensor, honeypots and hunt, in that order.
+    description: Apply bootstrap, the Sensor CA, corpus, sensor_writer, network, sensor, honeypots and hunt, in that order.
     stack: honeynet
     working_directory: .
     steps:
@@ -32,6 +32,8 @@ workflows:
           mv pki/ca.crt.tmp pki/ca.crt
       - name: apply-corpus
         command: terraform apply aws/honeynet/corpus
+      - name: apply-sensor-writer
+        command: terraform apply aws/honeynet/sensor_writer
       - name: apply-network
         command: terraform apply hetzner/honeynet/network
       - name: apply-sensor
@@ -43,7 +45,7 @@ workflows:
         command: terraform apply aws/honeynet/hunt
 
   destroy:
-    description: Destroy hunt, honeypots, sensor, network and bootstrap, then delete pki/. It never destroys corpus.
+    description: Destroy hunt, honeypots, sensor, sensor_writer, network and bootstrap, then delete pki/. It never destroys corpus.
     stack: honeynet
     working_directory: .
     steps:
@@ -54,6 +56,8 @@ workflows:
         command: terraform destroy hetzner/honeynet/honeypots -- -refresh=false
       - name: destroy-sensor
         command: terraform destroy hetzner/honeynet/sensor -- -refresh=false
+      - name: destroy-sensor-writer
+        command: terraform destroy aws/honeynet/sensor_writer -- -refresh=false
       - name: destroy-network
         command: terraform destroy hetzner/honeynet/network -- -refresh=false
       - name: destroy-bootstrap
@@ -73,8 +77,8 @@ workflows:
         command: terraform init hetzner/honeynet/sensor
       - name: init-honeypots
         command: terraform init hetzner/honeynet/honeypots
-      - name: init-corpus
-        command: terraform init aws/honeynet/corpus
+      - name: init-sensor-writer
+        command: terraform init aws/honeynet/sensor_writer
       - name: inventory
         type: shell
         working_directory: live/hetzner/honeynet/ansible
@@ -82,7 +86,7 @@ workflows:
           set -eu
           atmos terraform output hetzner/honeynet/sensor -s honeynet --skip-init -- -json ansible_inventory > inventory/sensor.json.tmp
           atmos terraform output hetzner/honeynet/honeypots -s honeynet --skip-init -- -json ansible_inventory > inventory/honeypots.json.tmp
-          atmos terraform output aws/honeynet/corpus -s honeynet --skip-init -- -json ansible_inventory > inventory/corpus.json.tmp
+          atmos terraform output aws/honeynet/sensor_writer -s honeynet --skip-init -- -json ansible_inventory > inventory/corpus.json.tmp
           mv inventory/sensor.json.tmp inventory/sensor.json
           mv inventory/honeypots.json.tmp inventory/honeypots.json
           mv inventory/corpus.json.tmp inventory/corpus.json
@@ -177,10 +181,10 @@ workflows:
           ansible-playbook playbooks/refresh_address_registry.yml
 
   destroy-corpus:
-    description: Destroy the corpus root alone. Empty the Corpus bucket first. Needs bootstrap and pki/.
+    description: Destroy the corpus root alone. Empty the Corpus bucket and the Address Registry bucket first.
     stack: honeynet
     working_directory: .
     steps:
-      - *require_env
+      - *require_aws_profile
       - name: destroy-corpus
         command: terraform destroy aws/honeynet/corpus -- -refresh=false

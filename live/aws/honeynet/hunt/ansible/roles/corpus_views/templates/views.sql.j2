@@ -15,6 +15,8 @@
 --   * `host` and `dt` are the Corpus partition values. Filter on `dt` so that a
 --     query reads only the partitions it needs.
 --   * `object_key` is the Corpus object that holds the record.
+--   * `verification` is true for traffic that the Honeynet verification run sent.
+--     Add `WHERE NOT verification` to exclude it. See verification_markers.
 {% macro corpus_read(source) -%}
 read_ndjson_objects(
         's3://{{ corpus_bucket_name }}/source={{ source }}/*/*/*',
@@ -35,6 +37,47 @@ SELECT
     filename AS object_key
 FROM {{ corpus_read('*') }};
 
+-- The Honeynet verification run sends Cowrie probes from the Operator address with
+-- tokens that no attacker sends: the Session Evidence nonce, the Suricata canary
+-- strings and the denied password. Each marker gives the Operator address and a time.
+-- The common verification credentials are not markers, because attackers use them too.
+--
+-- A record is verification traffic when it is within
+-- {{ corpus_views_verification_window_minutes }} minutes of a marker and:
+--   * it comes from or goes to the marker address, or
+--   * it goes from the Honeynet network to a verification outbound address. These
+--     are the Containment, Sinkhole and Cowrie download probes.
+--
+-- Each view with the `verification` column reads all Cowrie records to find the
+-- markers, also when the query filters on dt. An attacker who sends a marker token
+-- marks its own traffic in that window.
+CREATE VIEW verification_markers AS
+SELECT
+    TRY_CAST(json->>'$.timestamp' AS TIMESTAMPTZ) AS event_time,
+    json->>'$.src_ip' AS operator_ip,
+    host,
+    dt
+FROM {{ corpus_read('cowrie') }}
+WHERE regexp_full_match(coalesce(json->>'$.input', ''), '{{ corpus_views_verification_cowrie_input_pattern }}')
+    OR (json->>'$.password') = '{{ corpus_views_verification_cowrie_password }}';
+
+{% macro verification(src_ip, dest_ip, event_time) -%}
+EXISTS (
+        SELECT 1
+        FROM verification_markers AS marker
+        WHERE {{ event_time }} BETWEEN marker.event_time - INTERVAL {{ corpus_views_verification_window_minutes }} MINUTE
+                AND marker.event_time + INTERVAL {{ corpus_views_verification_window_minutes }} MINUTE
+            AND (
+                {{ src_ip }} = marker.operator_ip
+                OR {{ dest_ip }} = marker.operator_ip
+                OR (
+                    starts_with({{ src_ip }}, '{{ corpus_views_verification_honeynet_address_prefix }}')
+                    AND {{ dest_ip }} IN ({% for address in corpus_views_verification_outbound_addresses %}'{{ address }}'{{ ', ' if not loop.last }}{% endfor %})
+                )
+            )
+    )
+{%- endmacro %}
+
 CREATE VIEW suricata_records AS
 SELECT
     json AS record,
@@ -44,6 +87,10 @@ SELECT
 FROM {{ corpus_read('suricata') }};
 
 CREATE VIEW suricata_events AS
+SELECT
+    event.*,
+    {{ verification('event.src_ip', 'event.dest_ip', 'event.event_time') }} AS verification
+FROM (
 SELECT
     try_strptime(record->>'$.timestamp', '%Y-%m-%dT%H:%M:%S.%f%z') AS event_time,
     record->>'$.event_type' AS event_type,
@@ -60,7 +107,8 @@ SELECT
     host,
     dt,
     object_key
-FROM suricata_records;
+FROM suricata_records
+) AS event;
 
 CREATE VIEW suricata_alerts AS
 SELECT
@@ -82,7 +130,8 @@ SELECT
     record,
     host,
     dt,
-    object_key
+    object_key,
+    verification
 FROM suricata_events
 WHERE event_type = 'alert';
 
@@ -108,7 +157,8 @@ SELECT
     record,
     host,
     dt,
-    object_key
+    object_key,
+    verification
 FROM suricata_events
 WHERE event_type = 'flow';
 
@@ -121,6 +171,10 @@ SELECT
 FROM {{ corpus_read('cowrie') }};
 
 CREATE VIEW cowrie_events AS
+SELECT
+    event.*,
+    {{ verification('event.src_ip', 'event.dest_ip', 'event.event_time') }} AS verification
+FROM (
 SELECT
     TRY_CAST(record->>'$.timestamp' AS TIMESTAMPTZ) AS event_time,
     record->>'$.eventid' AS event_id,
@@ -145,7 +199,8 @@ SELECT
     host,
     dt,
     object_key
-FROM cowrie_records;
+FROM cowrie_records
+) AS event;
 
 CREATE VIEW opencanary_records AS
 SELECT
@@ -157,6 +212,10 @@ FROM {{ corpus_read('opencanary') }};
 
 -- OpenCanary writes utc_time in UTC with no offset.
 CREATE VIEW opencanary_events AS
+SELECT
+    event.*,
+    {{ verification('event.src_ip', 'event.dest_ip', 'event.event_time') }} AS verification
+FROM (
 SELECT
     TRY_CAST((record->>'$.utc_time') || '+00' AS TIMESTAMPTZ) AS event_time,
     TRY_CAST(record->>'$.logtype' AS INTEGER) AS log_type,
@@ -170,7 +229,8 @@ SELECT
     host,
     dt,
     object_key
-FROM opencanary_records;
+FROM opencanary_records
+) AS event;
 
 -- A Honeypot session is one connection from an attacker to a Honeypot, for each
 -- dt partition it has records in. Cowrie names its sessions. OpenCanary does
@@ -188,7 +248,8 @@ SELECT
     max(event_time) AS session_end,
     count(*) AS records,
     host,
-    dt
+    dt,
+    bool_or(verification) AS verification
 FROM cowrie_events
 WHERE session IS NOT NULL
 GROUP BY host, dt, session
@@ -205,7 +266,8 @@ SELECT
     max(event_time) AS session_end,
     count(*) AS records,
     host,
-    dt
+    dt,
+    bool_or(verification) AS verification
 FROM opencanary_events
 WHERE src_port > 0
 GROUP BY host, dt, src_ip, src_port, dest_port;
@@ -246,7 +308,8 @@ SELECT
     session.session_end,
     session.records AS session_records,
     session.host,
-    flow.dt
+    flow.dt,
+    flow.verification OR session.verification AS verification
 FROM suricata_flows AS flow
 JOIN honeypot_sessions AS session
     ON session.dt = flow.dt
