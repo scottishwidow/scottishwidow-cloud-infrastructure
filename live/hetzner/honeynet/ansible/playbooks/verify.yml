@@ -1094,7 +1094,7 @@
           rule files the account cannot read={{ verify_suricata_unreadable_rules.stdout_lines }};
           live rule set is the user data rule set={{ verify_live_ruleset.stdout == verify_user_data_ruleset.stdout }}
 
-    - name: Require every local rule and a Hunt rule to load in the running Suricata
+    - name: Require every local rule and a rule from a Hunt to load in the running Suricata
       vars:
         verify_local_rules: "{{ verify_local_rules_analysis.stdout | default('{}', true) | from_json }}"
         verify_running: "{{ verify_running_ruleset.stdout | default('{}', true) | from_json }}"

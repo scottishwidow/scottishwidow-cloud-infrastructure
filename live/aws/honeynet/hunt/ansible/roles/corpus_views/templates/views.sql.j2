@@ -393,7 +393,7 @@ FROM suricata_alerts AS alert
 ASOF LEFT JOIN address_registry AS owner
     ON address_owner(alert.src_ip) >= owner.ip_from;
 
--- One row for each Hunt rule, rule revision and day with alerts from intruder traffic.
+-- One row for each Suricata rule from a Hunt, rule revision and day with alerts from intruder traffic.
 CREATE VIEW hunt_rule_hits AS
 SELECT
     signature_id,
