@@ -3,8 +3,7 @@
 Brings up the **Nextcloud AIO mastercontainer** in its default **built-in-Apache**
 mode. The role does not select optional containers. The operator selects them in
 the AIO admin interface, and the mastercontainer keeps that choice in its volume.
-Today Collabora and notify-push are selected. See
-[../../../../CONTEXT.md](../../../../CONTEXT.md) for the AIO / mastercontainer language and [ADR-0001](../../../../../../../docs/adr/0001-ansible-over-ssm.md) for the SSM transport.
+See [../../../../CONTEXT.md](../../../../CONTEXT.md) for the AIO / mastercontainer language and [ADR-0001](../../../../../../../docs/adr/0001-ansible-over-ssm.md) for the SSM transport.
 
 ## What it does
 
@@ -17,7 +16,7 @@ Today Collabora and notify-push are selected. See
    `community.docker.docker_container` — idempotent on re-run.
 
 The AIO admin interface (8080) is bound to **`127.0.0.1`**, so it is never
-internet-exposed. The public data plane (80/443, TLS, domain) is a separate slice.
+internet-exposed.
 
 ## Requires
 

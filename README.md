@@ -17,7 +17,7 @@ For the terms and the relations between the environments, see [CONTEXT-MAP.md](.
 ### Tools
 
 - Terraform 1.10 or later. The S3 backends use `use_lockfile`, which needs 1.10.
-- Atmos 1.232.0 exactly. `atmos.yaml` stops on another version. The workflows run every environment in the correct order.
+- Atmos, at the exact version in `version.constraint.require` of `atmos.yaml`. Atmos stops on another version. The workflows run every environment in the correct order.
 - Ansible, to configure the hosts.
 - OpenSSL 3, for the Sensor CA of the Honeynet.
 
@@ -27,11 +27,11 @@ The Terraform roots keep their state in S3 buckets in `eu-central-1`:
 
 | Roots | State bucket |
 | --- | --- |
-| `live/aws/management/bootstrap` | `tf-state-scottishwidow-management`, key `mgmt/bootstrap/terraform.tfstate` |
-| `live/aws/management/network` | `tf-state-scottishwidow-management`, key `mgmt/network/terraform.tfstate` |
-| `live/aws/management/nextcloud` | `tf-state-scottishwidow-management`, key `mgmt/nextcloud/terraform.tfstate` |
+| `live/aws/management/*` | `tf-state-scottishwidow-management`, keys under `mgmt/` |
 | `live/hetzner/ovpn/*` | `tf-state-scottishwidow-hetzner`, keys under `ovpn/` |
 | `live/hetzner/honeynet/*`, `live/aws/honeynet/*` | `tf-state-scottishwidow-hetzner`, keys under `honeynet/` |
+
+The Hetzner `bootstrap` roots keep their state locally.
 
 The credentials must be able to read, write and delete objects in the bucket, including the `.tflock` lock file.
 
@@ -114,4 +114,3 @@ The state bucket `bootstrap` roots, `live/aws/management/bootstrap` and `live/he
 ## Documentation
 
 - [Architecture decision records](./docs/adr/)
-- [Runbooks](./docs/runbooks/)

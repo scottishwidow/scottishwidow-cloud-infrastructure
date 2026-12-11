@@ -4,13 +4,17 @@ The Management environment is the `management` AWS environment. It hosts the Nex
 
 ## Terraform roots
 
-| Root | Stack component | Owns |
-| --- | --- | --- |
-| `bootstrap/` | None | The state bucket `tf-state-scottishwidow-management` and its access-log bucket |
-| `network/` | `aws/management/network` | The VPC, subnets, routes and internet gateway |
-| `nextcloud/` | `aws/management/nextcloud` | The Nextcloud instance, its Elastic IP and security group, the backup policy and the scratch bucket |
+Each root keeps its state in `tf-state-scottishwidow-management`.
 
-`bootstrap` has no stack entry. Run it with plain Terraform, as in [Bootstrap a new state bucket](../../../README.md#bootstrap-a-new-state-bucket). For the state keys, see [CONTEXT.md](./CONTEXT.md#terraform-roots).
+| Root | Stack component | State key | Owns |
+| --- | --- | --- | --- |
+| `bootstrap/` | None | `mgmt/bootstrap/terraform.tfstate` | The state bucket and its access-log bucket |
+| `network/` | `aws/management/network` | `mgmt/network/terraform.tfstate` | The VPC, subnets, routes and internet gateway |
+| `nextcloud/` | `aws/management/nextcloud` | `mgmt/nextcloud/terraform.tfstate` | The Nextcloud instance, its Elastic IP and security group, the backup policy and the scratch bucket |
+
+`bootstrap` has no stack entry. Run it with plain Terraform, as in [Bootstrap a new state bucket](../../../README.md#bootstrap-a-new-state-bucket).
+
+`nextcloud` finds the VPC and subnet through data sources. It does not read the `network` state.
 
 ## Workflows
 
@@ -35,7 +39,7 @@ Do the [prerequisites](../../../README.md#prerequisites) first.
    atmos workflow apply -f aws-management
    ```
 
-4. Point the `domain` A record at the Elastic IP. Route 53 is not in Terraform. Use the `UPSERT` procedure in [CONTEXT.md](./CONTEXT.md#out-of-band-route-53-a-record).
+4. Point the `domain` A record at the Elastic IP. See [Route 53 A record](#route-53-a-record).
 5. Configure:
 
    ```sh
@@ -50,18 +54,29 @@ To plan one root, run Atmos directly:
 atmos terraform plan aws/management/nextcloud -s aws-management
 ```
 
+### Route 53 A record
+
+Route 53 is not in Terraform. After an apply that creates or changes the Elastic IP, point `domain` at the Elastic IP by hand. The hosted zone is the parent domain of `domain`. The command finds its ID. Start in the repository root:
+
+```sh
+atmos terraform init aws/management/nextcloud -s aws-management
+DOMAIN=$(atmos terraform output aws/management/nextcloud -s aws-management --skip-init -- -raw next_cloud_domain)
+EIP=$(atmos terraform output aws/management/nextcloud -s aws-management --skip-init -- -raw next_cloud_public_ip)
+ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name "${DOMAIN#*.}" \
+  --query "HostedZones[?Name=='${DOMAIN#*.}.'].Id" --output text)
+aws route53 change-resource-record-sets \
+  --hosted-zone-id "${ZONE_ID##*/}" \
+  --change-batch "{\"Changes\":[{\"Action\":\"UPSERT\",\"ResourceRecordSet\":{\"Name\":\"${DOMAIN}\",\"Type\":\"A\",\"TTL\":300,\"ResourceRecords\":[{\"Value\":\"${EIP}\"}]}}]}"
+```
+
+`UPSERT` is idempotent. You can run it again when the Elastic IP changes. Verify with `dig +short ${DOMAIN}` after propagation.
+
 ## Rules
 
 - The only transport to the instance is SSM. There is no SSH key and no inbound port 22.
 - A change to `user_data` replaces the instance. The Elastic IP stays.
 - The backup policy takes nightly EBS snapshots of the instance. The snapshot is the restore path. The `pg_dumpall` escape-hatch dump is not.
-- Do not initialize a root on the retired key `mgmt/terraform.tfstate`.
-
-## Runbooks
-
-- [Nextcloud restore from an EBS snapshot](../../../docs/runbooks/nextcloud-restore.md)
-- [Nextcloud AIO smoke test](../../../docs/runbooks/nextcloud-smoke-test.md)
-- [Split the management state](../../../docs/runbooks/management-state-split.md)
+- Do not initialize a root on the retired key `mgmt/terraform.tfstate`. It belonged to the old parent root and has no managed resources. Keep the key and its object versions as recovery history.
 
 ## Decisions
 

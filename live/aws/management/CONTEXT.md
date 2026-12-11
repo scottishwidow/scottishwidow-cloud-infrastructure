@@ -2,25 +2,8 @@
 
 The `management` AWS environment. It hosts one self-managed EC2 instance — the
 **Nextcloud instance** — and contains the Terraform that provisions it and the
-standalone Ansible that configures it.
-
-## Terraform roots
-
-`live/aws/management/` is an environment directory. Each root below has its own
-state key in the `tf-state-scottishwidow-management` bucket.
-
-| Root | State key | Owns |
-| --- | --- | --- |
-| `bootstrap/` | `mgmt/bootstrap/terraform.tfstate` | The state bucket and its access-log bucket |
-| `network/` | `mgmt/network/terraform.tfstate` | The VPC, subnets, routes, and internet gateway |
-| `nextcloud/` | `mgmt/nextcloud/terraform.tfstate` | The Nextcloud instance, its security group, the backup policy, and the scratch bucket |
-
-The Nextcloud root finds the VPC and subnet through data sources. It does not read
-the network state. The Ansible is in `nextcloud/ansible/`.
-
-**Retired parent root**: the key `mgmt/terraform.tfstate` belonged to the old
-parent root. It has no managed resources and no configuration. Keep the key and its
-object versions as recovery history. Do not initialize a root on it.
+standalone Ansible that configures it. For the roots and the procedures, see
+[README.md](./README.md).
 
 ## Language
 
@@ -62,39 +45,13 @@ SSM-only.
 _Avoid_: confusing this with the auto-assigned public IP (not durable).
 
 **Backup policy**:
-`module.next_cloud_backup` (`modules/dlm_backup`), the DLM policy that takes nightly EBS
-snapshots of the Nextcloud instance (7 daily / 4 weekly / 6 monthly, single region). It targets the tag
-`Name=nextcloud` — the same tag the Ansible dynamic inventory filters on. Because all
-Nextcloud state (Postgres _and_ file blobs) sits on the single root volume, one snapshot
-is **atomic**: database and files captured at the same instant. That coherence is what
-makes the backup restorable. See ADR-0003 and the restore runbook.
-_Avoid_: "backup" alone when you mean the `pg_dumpall` (below) — they are not the same thing.
+The DLM policy that takes nightly EBS snapshots of the Nextcloud instance. All
+Nextcloud state is on the one root volume, so one snapshot holds the database and the
+files at the same instant. The snapshot is the restore path. See ADR-0003.
+_Avoid_: "backup" alone when you mean the Escape-hatch dump.
 
 **Escape-hatch dump**:
-The gzipped `pg_dumpall` written by the `nextcloud_pg_dump` role to `/var/backups/nextcloud`
-on the **root disk** (deliberately — so it is captured inside the nightly snapshot), at 04:00
-UTC, 30 min before the 04:30 snapshot. It is **not a restore path**: pairing a 04:00 dump with
-a 04:30 filesystem reintroduces the DB/file skew the snapshot eliminates. It is for a corrupt
-Postgres cluster that will not WAL-replay, and its use requires `occ files:scan --all`.
-_Avoid_: calling it "the backup", or treating it as co-equal with the snapshot.
-
-## Out-of-band: Route 53 A record
-
-Route 53 is **not** managed by Terraform. No root has Route 53 resources. After a
-`terraform apply` that creates or changes the EIP, point the `domain` at the EIP
-manually. This is a HITL follow-up step. The hosted zone is the parent domain of
-`domain`; the command finds its ID.
-
-```sh
-cd live/aws/management/nextcloud
-DOMAIN=$(terraform output -raw next_cloud_domain)
-EIP=$(terraform output -raw next_cloud_public_ip)
-ZONE_ID=$(aws route53 list-hosted-zones-by-name --dns-name "${DOMAIN#*.}" \
-  --query "HostedZones[?Name=='${DOMAIN#*.}.'].Id" --output text)
-aws route53 change-resource-record-sets \
-  --hosted-zone-id "${ZONE_ID##*/}" \
-  --change-batch "{\"Changes\":[{\"Action\":\"UPSERT\",\"ResourceRecordSet\":{\"Name\":\"${DOMAIN}\",\"Type\":\"A\",\"TTL\":300,\"ResourceRecords\":[{\"Value\":\"${EIP}\"}]}}]}"
-```
-
-`UPSERT` is idempotent — safe to re-run if the EIP ever changes. Verify with
-`dig +short ${DOMAIN}` once propagated.
+The nightly `pg_dumpall` that the `nextcloud_pg_dump` role writes to the root disk.
+It is not a restore path. Use it only for a corrupt Postgres cluster that does not
+replay its WAL. See the [`nextcloud_pg_dump` role](./nextcloud/ansible/roles/nextcloud_pg_dump/README.md).
+_Avoid_: "the backup", or treating it as equal to the snapshot.

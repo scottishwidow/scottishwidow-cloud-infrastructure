@@ -18,8 +18,7 @@ exactly the skew the snapshot eliminates: files uploaded in that window exist on
 are invisible to Nextcloud, and files deleted in it are referenced by the database but gone.
 
 Reach for it **only** when the Postgres cluster itself is corrupt and will not WAL-replay,
-and expect to repair with `occ files:scan --all` afterwards. See
-[the restore runbook](../../../../../../../docs/runbooks/nextcloud-restore.md).
+and expect to repair with `occ files:scan --all` afterwards.
 
 ## What it does
 
@@ -27,7 +26,7 @@ and expect to repair with `occ files:scan --all` afterwards. See
 2. Installs `/usr/local/bin/nextcloud-pg-dump.sh`, which dumps via
    `docker exec {{ nextcloud_pg_dump_container }} sh -c 'pg_dumpall -U "$POSTGRES_USER"'`.
    The username is read from the **container's own environment** rather than hardcoded —
-   AIO has changed it before. (It is currently `nextcloud`, on Postgres 18.)
+   AIO has changed it before.
 3. Installs and enables `nextcloud-pg-dump.timer`, firing at
    `{{ nextcloud_pg_dump_oncalendar }}` (default `04:00` UTC, 30 min before the DLM
    snapshot) with `Persistent=true` so a run missed while the instance was down fires on

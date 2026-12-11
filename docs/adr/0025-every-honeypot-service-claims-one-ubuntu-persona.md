@@ -1,4 +1,4 @@
-# 17. Every Honeypot service claims one Ubuntu 22.04 Persona
+# 25. Every Honeypot service claims one Ubuntu 22.04 Persona
 
 Date: 2026-10-17
 

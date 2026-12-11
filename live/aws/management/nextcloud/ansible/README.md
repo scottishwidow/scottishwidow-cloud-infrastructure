@@ -18,7 +18,7 @@ ansible/
 │   └── system_swap/                     # swap file on the instance
 └── playbooks/
     ├── ping.yml                         # SSM connectivity tracer
-    └── nextcloud-aio.yml                # deploy the AIO mastercontainer
+    └── nextcloud-aio.yml                # swap, AIO mastercontainer, pg_dump
 ```
 
 `group_vars/` sits next to the inventory file so Ansible loads it for the
@@ -53,49 +53,42 @@ Provide credentials the usual way (`AWS_PROFILE`, env vars, or
 
 ## Configure
 
-The scratch bucket name is account-scoped and kept out of version control. Export
-it from the Terraform output before running:
+Run the `configure` workflow from the repository root:
 
 ```sh
-cd live/aws/management/nextcloud/ansible
-export SSM_SCRATCH_BUCKET="$(terraform -chdir=.. output -raw ssm_scratch_bucket_name)"
-# Optional — defaults to eu-central-1:
-export AWS_REGION="$(terraform -chdir=.. output -raw ssm_scratch_bucket_region)"
+atmos workflow configure -f aws-management
 ```
 
-## Run the connectivity tracer
+The workflow exports `SSM_SCRATCH_BUCKET` and `AWS_REGION` from the `nextcloud`
+outputs, then runs `playbooks/nextcloud-aio.yml`. The playbook runs these roles,
+in this order:
+
+1. [`system_swap`](roles/system_swap/README.md): the swap file
+2. [`nextcloud_aio`](roles/nextcloud_aio/README.md): the AIO mastercontainer
+3. [`nextcloud_pg_dump`](roles/nextcloud_pg_dump/README.md): the Escape-hatch dump
+
+A second run is idempotent.
+
+## Run a playbook by hand
+
+To run `ping.yml` or another playbook without the workflow, export the scratch
+bucket first. Start in the repository root:
 
 ```sh
+atmos terraform init aws/management/nextcloud -s aws-management
+export SSM_SCRATCH_BUCKET="$(atmos terraform output aws/management/nextcloud -s aws-management --skip-init -- -raw ssm_scratch_bucket_name)"
+export AWS_REGION="$(atmos terraform output aws/management/nextcloud -s aws-management --skip-init -- -raw ssm_scratch_bucket_region)"
+
 cd live/aws/management/nextcloud/ansible
 
-# Confirm the dynamic inventory discovers the instance by tag (no hardcoded ID/IP):
-ansible-inventory --graph
-
-# Prove the full SSM transport path end-to-end:
+ansible-inventory --graph          # the inventory finds the instance by tag
 ansible-playbook playbooks/ping.yml
 ```
 
-A successful `ansible.builtin.ping` (`pong`) confirms all three integration
-layers: tag-based discovery, the SSM channel, and module-file transfer through
-the scratch bucket.
+A `pong` from `ping.yml` confirms the tag discovery, the SSM channel and the
+module transfer through the scratch bucket.
 
-## Deploy the AIO mastercontainer
-
-Brings up the Nextcloud AIO mastercontainer in its default built-in-Apache mode.
-The mastercontainer starts the rest of the stack. Optional containers are selected
-in the AIO admin interface, not by Ansible. The AIO admin interface
-on 8080 is bound to `127.0.0.1` — never internet-exposed. See the
-[`nextcloud_aio` role](roles/nextcloud_aio/README.md).
-
-```sh
-cd live/aws/management/nextcloud/ansible
-ansible-playbook playbooks/nextcloud-aio.yml
-```
-
-Re-running is idempotent: the play reports `ok` (not `changed`) once the
-mastercontainer is up.
-
-### Verify the AIO mastercontainer
+## Verify the AIO mastercontainer
 
 The admin interface is bound to localhost on the instance, so reach it with an
 SSM **port-forward** — no public exposure, no SSH:
