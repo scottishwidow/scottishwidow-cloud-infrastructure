@@ -12,7 +12,7 @@
     uris: "{{ vector_apt_uri }}"
     suites: "{{ vector_apt_suite }}"
     components: "{{ vector_apt_component }}"
-    signed_by: "{{ lookup('ansible.builtin.file', 'datadog-apt.asc') }}"
+    signed_by: "{{ lookup('ansible.builtin.file', 'vector-packages.asc') }}"
     state: present
   register: vector_repository
 
