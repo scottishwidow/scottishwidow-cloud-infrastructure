@@ -1,0 +1,217 @@
+---
+- name: Build a Registry Release on the workstation and upload it to the Address Registry
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false
+
+  vars_files:
+    - ../roles/duckdb/defaults/main.yml
+    - ../roles/corpus_views/defaults/main.yml
+
+  vars:
+    refresh_month: "{{ lookup('ansible.builtin.env', 'ADDRESS_REGISTRY_MONTH') }}"
+    refresh_bucket_name: "{{ lookup('ansible.builtin.env', 'ADDRESS_REGISTRY_BUCKET') }}"
+    refresh_region: "{{ lookup('ansible.builtin.env', 'AWS_REGION') | default('eu-central-1', true) }}"
+    refresh_is_pinned: "{{ refresh_month == corpus_views_address_registry_release }}"
+    refresh_object_key: "{{ refresh_month }}/{{ corpus_views_address_registry_object_name }}"
+    # A pinned month is checked against the pinned sha256 of each .csv.gz file. A
+    # new month is checked against the SHA1 that the Operator copies from the DB-IP
+    # download page. DB-IP gives the SHA1 of the decompressed CSV file.
+    refresh_sources:
+      - name: asn
+        url: https://download.db-ip.com/free/dbip-asn-lite-{{ refresh_month }}.csv.gz
+        pinned_checksum: "{{ corpus_views_address_registry_asn_checksum }}"
+        published_sha1: "{{ lookup('ansible.builtin.env', 'ADDRESS_REGISTRY_ASN_SHA1') | lower }}"
+      - name: country
+        url: https://download.db-ip.com/free/dbip-country-lite-{{ refresh_month }}.csv.gz
+        pinned_checksum: "{{ corpus_views_address_registry_country_checksum }}"
+        published_sha1: "{{ lookup('ansible.builtin.env', 'ADDRESS_REGISTRY_COUNTRY_SHA1') | lower }}"
+
+  tasks:
+    - name: Require the month, the bucket and a checksum for each source file
+      ansible.builtin.assert:
+        that:
+          - refresh_month is match('^[0-9]{4}-(0[1-9]|1[0-2])$')
+          - refresh_bucket_name | length > 0
+          - refresh_is_pinned or (refresh_sources | map(attribute='published_sha1') | select('match', '^[0-9a-f]{40}$') | list | length == 2)
+        fail_msg: >-
+          Set ADDRESS_REGISTRY_MONTH to the Registry Release month as YYYY-MM, and
+          ADDRESS_REGISTRY_BUCKET to the address_registry_bucket_name output of the corpus root.
+          For a month other than the pinned {{ corpus_views_address_registry_release }}, also set
+          ADDRESS_REGISTRY_ASN_SHA1 and ADDRESS_REGISTRY_COUNTRY_SHA1 to the SHA1 values on the
+          DB-IP download pages. Month: "{{ refresh_month }}". Bucket: "{{ refresh_bucket_name }}".
+        quiet: true
+
+    - name: Build and upload the Registry Release
+      block:
+        - name: Create a temporary build directory
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: address-registry.
+          register: refresh_directory
+
+        - name: Download the DuckDB command line of the Hunt Host version
+          ansible.builtin.get_url:
+            url: "{{ duckdb_workstation_download_url }}"
+            checksum: "{{ duckdb_workstation_download_checksum }}"
+            dest: "{{ refresh_directory.path }}/duckdb.gz"
+            mode: "0600"
+
+        - name: Unpack the DuckDB command line
+          ansible.builtin.command:
+            argv:
+              - gzip
+              - --decompress
+              - "{{ refresh_directory.path }}/duckdb.gz"
+            creates: "{{ refresh_directory.path }}/duckdb"
+
+        - name: Make the DuckDB command line executable
+          ansible.builtin.file:
+            path: "{{ refresh_directory.path }}/duckdb"
+            mode: "0700"
+
+        - name: Download the DB-IP Lite source files
+          ansible.builtin.get_url:
+            url: "{{ item.url }}"
+            checksum: "{{ item.pinned_checksum if refresh_is_pinned else omit }}"
+            dest: "{{ refresh_directory.path }}/dbip-{{ item.name }}-lite.csv.gz"
+            mode: "0600"
+          loop: "{{ refresh_sources }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        - name: Unpack the DB-IP Lite source files
+          ansible.builtin.command:
+            argv:
+              - gzip
+              - --decompress
+              - --keep
+              - "{{ refresh_directory.path }}/dbip-{{ item.name }}-lite.csv.gz"
+            creates: "{{ refresh_directory.path }}/dbip-{{ item.name }}-lite.csv"
+          loop: "{{ refresh_sources }}"
+          loop_control:
+            label: "{{ item.name }}"
+
+        - name: Read the sha256 of the downloaded source files
+          ansible.builtin.stat:
+            path: "{{ refresh_directory.path }}/dbip-{{ item.name }}-lite.csv.gz"
+            checksum_algorithm: sha256
+          loop: "{{ refresh_sources }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: refresh_archive_checksums
+
+        - name: Read the SHA1 of the decompressed source files
+          ansible.builtin.stat:
+            path: "{{ refresh_directory.path }}/dbip-{{ item.name }}-lite.csv"
+            checksum_algorithm: sha1
+          loop: "{{ refresh_sources }}"
+          loop_control:
+            label: "{{ item.name }}"
+          register: refresh_csv_checksums
+
+        - name: Require the published SHA1 of each source file for a new month
+          ansible.builtin.assert:
+            that:
+              - refresh_is_pinned or item.stat.checksum == item.item.published_sha1
+            fail_msg: >-
+              The {{ item.item.name }} CSV file of {{ refresh_month }} has SHA1 {{ item.stat.checksum }},
+              not the published {{ item.item.published_sha1 }}. Nothing was built.
+            quiet: true
+          loop: "{{ refresh_csv_checksums.results }}"
+          loop_control:
+            label: "{{ item.item.name }}"
+
+        - name: Write the build script
+          vars:
+            address_registry_build_asn_csv: "{{ refresh_directory.path }}/dbip-asn-lite.csv"
+            address_registry_build_country_csv: "{{ refresh_directory.path }}/dbip-country-lite.csv"
+            address_registry_build_parquet: "{{ refresh_directory.path }}/{{ corpus_views_address_registry_object_name }}"
+          ansible.builtin.template:
+            src: ../roles/corpus_views/templates/address_registry_build.sql.j2
+            dest: "{{ refresh_directory.path }}/build.sql"
+            mode: "0600"
+
+        - name: Join the ASN and country ranges into one Parquet file
+          ansible.builtin.command:
+            argv:
+              - "{{ refresh_directory.path }}/duckdb"
+              - -init
+              - /dev/null
+              - -bail
+              - -f
+              - "{{ refresh_directory.path }}/build.sql"
+          register: refresh_build
+          changed_when: true
+
+        - name: Read the checksum of the Parquet file
+          ansible.builtin.stat:
+            path: "{{ refresh_directory.path }}/{{ corpus_views_address_registry_object_name }}"
+            checksum_algorithm: sha256
+          register: refresh_parquet
+
+        - name: Print the Registry Release values to pin
+          ansible.builtin.debug:
+            msg:
+              - "Registry Release: {{ refresh_month }}"
+              - "Build: {{ refresh_build.stdout | trim }}"
+              - "Compare each CSV SHA1 with the DB-IP download page:"
+              - "asn CSV SHA1: {{ refresh_csv_checksums.results[0].stat.checksum }}"
+              - "country CSV SHA1: {{ refresh_csv_checksums.results[1].stat.checksum }}"
+              - "Pins for roles/corpus_views/defaults/main.yml:"
+              - 'corpus_views_address_registry_release: "{{ refresh_month }}"'
+              - "corpus_views_address_registry_asn_checksum: sha256:{{ refresh_archive_checksums.results[0].stat.checksum }}"
+              - "corpus_views_address_registry_country_checksum: sha256:{{ refresh_archive_checksums.results[1].stat.checksum }}"
+              - "corpus_views_address_registry_parquet_checksum: sha256:{{ refresh_parquet.stat.checksum }}"
+
+        - name: Require the pinned Parquet checksum for the pinned month
+          ansible.builtin.assert:
+            that:
+              - not refresh_is_pinned or ('sha256:' ~ refresh_parquet.stat.checksum) == corpus_views_address_registry_parquet_checksum
+            fail_msg: >-
+              The build of {{ refresh_month }} gave sha256:{{ refresh_parquet.stat.checksum }}, not the pinned
+              {{ corpus_views_address_registry_parquet_checksum }}. Nothing was uploaded.
+            quiet: true
+
+        # If-None-Match makes S3 refuse the write when the month exists, so a release never changes.
+        - name: Upload the Registry Release only if the month does not exist
+          ansible.builtin.command:
+            argv:
+              - aws
+              - --region
+              - "{{ refresh_region }}"
+              - s3api
+              - put-object
+              - --bucket
+              - "{{ refresh_bucket_name }}"
+              - --key
+              - "{{ refresh_object_key }}"
+              - --body
+              - "{{ refresh_directory.path }}/{{ corpus_views_address_registry_object_name }}"
+              - --if-none-match
+              - "*"
+              - --checksum-algorithm
+              - SHA256
+          register: refresh_upload
+          changed_when: refresh_upload.rc == 0
+          failed_when: false
+
+        - name: Require a new Registry Release in the Address Registry
+          ansible.builtin.assert:
+            that:
+              - refresh_upload.rc == 0
+            fail_msg: >-
+              {{ 'The Registry Release ' ~ refresh_month ~ ' exists. S3 did not change it.'
+                 if 'PreconditionFailed' in refresh_upload.stderr
+                 else 'The upload failed.' }}
+              Object: s3://{{ refresh_bucket_name }}/{{ refresh_object_key }}.
+              rc={{ refresh_upload.rc }} stderr={{ refresh_upload.stderr }}
+            success_msg: The Registry Release is at s3://{{ refresh_bucket_name }}/{{ refresh_object_key }}.
+
+      always:
+        - name: Delete the temporary build directory
+          ansible.builtin.file:
+            path: "{{ refresh_directory.path }}"
+            state: absent
+          when: refresh_directory.path is defined

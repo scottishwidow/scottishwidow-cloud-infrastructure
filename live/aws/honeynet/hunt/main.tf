@@ -67,7 +67,7 @@ module "hunt_host_role" {
 
   name            = var.hunt_host_name
   use_name_prefix = false
-  description     = "Instance role for ${var.hunt_host_name}: SSM Session Manager (no SSH) and read-only Corpus access."
+  description     = "Instance role for ${var.hunt_host_name}: SSM Session Manager (no SSH) and read-only Corpus and Address Registry access."
 
   create_instance_profile = true
 
@@ -94,6 +94,14 @@ module "hunt_host_role" {
     CorpusRead = {
       actions   = ["s3:GetObject"]
       resources = ["${local.corpus_bucket_arn}/*"]
+    }
+    AddressRegistryList = {
+      actions   = ["s3:ListBucket"]
+      resources = [local.address_registry_bucket_arn]
+    }
+    AddressRegistryRead = {
+      actions   = ["s3:GetObject"]
+      resources = ["${local.address_registry_bucket_arn}/*"]
     }
   }
 

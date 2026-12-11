@@ -130,7 +130,8 @@ workflows:
           set -eu
           SSM_SCRATCH_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw ssm_scratch_bucket_name)"
           CORPUS_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw corpus_bucket_name)"
-          export SSM_SCRATCH_BUCKET CORPUS_BUCKET
+          ADDRESS_REGISTRY_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw address_registry_bucket_name)"
+          export SSM_SCRATCH_BUCKET CORPUS_BUCKET ADDRESS_REGISTRY_BUCKET
           ansible-playbook playbooks/site.yml
 
   verify-hunt:
@@ -147,8 +148,33 @@ workflows:
           set -eu
           SSM_SCRATCH_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw ssm_scratch_bucket_name)"
           CORPUS_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw corpus_bucket_name)"
-          export SSM_SCRATCH_BUCKET CORPUS_BUCKET
+          ADDRESS_REGISTRY_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw address_registry_bucket_name)"
+          export SSM_SCRATCH_BUCKET CORPUS_BUCKET ADDRESS_REGISTRY_BUCKET
           ansible-playbook playbooks/verify.yml
+
+  refresh-address-registry:
+    description: >-
+      Build one Registry Release from DB-IP Lite and upload it to the Address Registry.
+      Set ADDRESS_REGISTRY_MONTH to YYYY-MM. For a month that is not pinned, also set
+      ADDRESS_REGISTRY_ASN_SHA1 and ADDRESS_REGISTRY_COUNTRY_SHA1 from the DB-IP download pages.
+    stack: honeynet
+    working_directory: .
+    steps:
+      - name: require-env
+        type: shell
+        command: |
+          : "${AWS_PROFILE:?AWS_PROFILE is not set}"
+          : "${ADDRESS_REGISTRY_MONTH:?ADDRESS_REGISTRY_MONTH is not set. Set it to the Registry Release month, YYYY-MM.}"
+      - name: init-corpus
+        command: terraform init aws/honeynet/corpus
+      - name: refresh
+        type: shell
+        working_directory: live/aws/honeynet/hunt/ansible
+        command: |
+          set -eu
+          ADDRESS_REGISTRY_BUCKET="$(atmos terraform output aws/honeynet/corpus -s honeynet --skip-init -- -raw address_registry_bucket_name)"
+          export ADDRESS_REGISTRY_BUCKET
+          ansible-playbook playbooks/refresh_address_registry.yml
 
   destroy-corpus:
     description: Destroy the corpus root alone. Empty the Corpus bucket first. Needs bootstrap and pki/.

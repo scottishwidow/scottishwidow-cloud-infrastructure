@@ -25,6 +25,9 @@
     verify_flow_delivery_delay: 10
     verify_retention_scan_timeout_seconds: 3600
     verify_secret: "{{ verify_corpus_secret.stdout | default('[{}]', true) | from_json | first }}"
+    verify_registry_address: 1.1.1.1
+    verify_registry_asn: 13335
+    verify_registry: "{{ verify_registry_lookup.stdout | default('[{}]', true) | from_json | first }}"
 
   tasks:
     - name: List the views in the hunt database
@@ -333,6 +336,43 @@
           corpus_coverage has rows in the last {{ verify_probe_lookback_days }} days for
           {{ verify_covered_sources | join(', ') }}: {{ verify_coverage_rows }}.
 
+    - name: Look up a known address in the pinned Registry Release
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                (SELECT asn FROM address_registry
+                 WHERE address_owner('{{ verify_registry_address }}') BETWEEN ip_from AND ip_to) AS asn,
+                (SELECT s.name FROM which_secret('s3://{{ address_registry_bucket_name }}/', 's3') AS s) AS secret,
+                (SELECT count(asn) FROM honeypot_sessions_enriched
+                 WHERE dt >= current_date - {{ verify_probe_lookback_days }}) AS sessions_with_asn;
+      register: verify_registry_lookup
+      changed_when: false
+      failed_when: false
+
+    - name: Require the Address Registry to give the owner of the known address
+      ansible.builtin.assert:
+        that:
+          - verify_registry_lookup.rc == 0
+          - verify_registry.asn | default(0) | int == verify_registry_asn
+          - verify_registry.secret | default('') == duckdb_address_registry_secret_name
+          - verify_registry.sessions_with_asn | default(0) | int > 0
+        fail_msg: >-
+          The Registry Release {{ corpus_views_address_registry_release }} did not give AS {{ verify_registry_asn }}
+          for {{ verify_registry_address }} through the {{ duckdb_address_registry_secret_name }} secret, or
+          honeypot_sessions_enriched has no AS number in the last {{ verify_probe_lookback_days }} days.
+          Result: {{ verify_registry }}. rc={{ verify_registry_lookup.rc | default('none') }}
+          stdout={{ verify_registry_lookup.stdout | default('') }} stderr={{ verify_registry_lookup.stderr | default('') }}
+        success_msg: >-
+          The Registry Release {{ corpus_views_address_registry_release }} gives AS {{ verify_registry.asn }} for
+          {{ verify_registry_address }}, signed by the {{ verify_registry.secret }} secret.
+          honeypot_sessions_enriched has {{ verify_registry.sessions_with_asn }} sessions with an AS number
+          in the last {{ verify_probe_lookback_days }} days.
+
     - name: Count every Corpus record in the last 13 months
       ansible.builtin.command:
         argv:
@@ -376,10 +416,14 @@
   gather_facts: false
   become: false
 
+  vars_files:
+    - ../roles/corpus_views/defaults/main.yml
+
   vars:
     verify_hunt_host: "{{ hostvars[groups['hunt_hosts'] | first] }}"
     corpus_bucket_name: "{{ verify_hunt_host.corpus_bucket_name }}"
     corpus_region: "{{ verify_hunt_host.corpus_region }}"
+    address_registry_bucket_name: "{{ verify_hunt_host.address_registry_bucket_name }}"
 
   tasks:
     - name: Find a Suricata object with the Operator profile from the workstation
@@ -437,3 +481,56 @@
           Read: rc={{ verify_workstation_read.rc | default('none') }} stdout={{ verify_workstation_read.stdout | default('') }}
           stderr={{ verify_workstation_read.stderr | default('') }}
         success_msg: The Operator profile reads {{ verify_workstation_list.stdout | trim }} from the workstation.
+
+    - name: Check the pinned Registry Release in the Address Registry
+      block:
+        - name: Create a temporary directory for the Registry Release
+          ansible.builtin.tempfile:
+            state: directory
+            prefix: address-registry-verify.
+          register: verify_registry_directory
+
+        - name: Download the pinned Registry Release with the Operator profile
+          ansible.builtin.command:
+            argv:
+              - aws
+              - --region
+              - "{{ corpus_region }}"
+              - s3api
+              - get-object
+              - --bucket
+              - "{{ address_registry_bucket_name }}"
+              - --key
+              - "{{ corpus_views_address_registry_object_key }}"
+              - "{{ verify_registry_directory.path }}/{{ corpus_views_address_registry_object_name }}"
+          register: verify_registry_download
+          changed_when: false
+          failed_when: false
+
+        - name: Read the checksum of the downloaded Registry Release
+          ansible.builtin.stat:
+            path: "{{ verify_registry_directory.path }}/{{ corpus_views_address_registry_object_name }}"
+            checksum_algorithm: sha256
+          register: verify_registry_object
+
+        - name: Require the pinned Parquet checksum in the Address Registry
+          ansible.builtin.assert:
+            that:
+              - verify_registry_download.rc == 0
+              - ('sha256:' ~ verify_registry_object.stat.checksum | default('')) == corpus_views_address_registry_parquet_checksum
+            fail_msg: >-
+              s3://{{ address_registry_bucket_name }}/{{ corpus_views_address_registry_object_key }} is missing or
+              does not match {{ corpus_views_address_registry_parquet_checksum }}. Run the
+              refresh-address-registry workflow for {{ corpus_views_address_registry_release }}.
+              rc={{ verify_registry_download.rc | default('none') }} stderr={{ verify_registry_download.stderr | default('') }}
+              checksum={{ verify_registry_object.stat.checksum | default('none') }}
+            success_msg: >-
+              The Registry Release {{ corpus_views_address_registry_release }} in the Address Registry matches
+              {{ corpus_views_address_registry_parquet_checksum }}.
+
+      always:
+        - name: Delete the temporary Registry Release directory
+          ansible.builtin.file:
+            path: "{{ verify_registry_directory.path }}"
+            state: absent
+          when: verify_registry_directory.path is defined

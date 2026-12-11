@@ -4,6 +4,10 @@ duckdb_platform: linux_arm64
 duckdb_download_url: https://github.com/duckdb/duckdb/releases/download/v{{ duckdb_version }}/duckdb_cli-linux-arm64.gz
 duckdb_download_checksum: sha256:1af0541e649a3ae34eb20eec2ca564308bf0e8993e5d6dba6be77bfb289a2718
 
+# The refresh-address-registry workflow builds a Registry Release on the Operator workstation with this build.
+duckdb_workstation_download_url: https://github.com/duckdb/duckdb/releases/download/v{{ duckdb_version }}/duckdb_cli-linux-amd64.gz
+duckdb_workstation_download_checksum: sha256:cce2687a38681db644c248198b99ecd86170ff47e324c5f33e50c0042f142839
+
 duckdb_install_directory: /opt/duckdb/{{ duckdb_version }}
 duckdb_path: /usr/local/bin/duckdb
 
@@ -27,5 +31,6 @@ duckdb_config_directory: /etc/hunt
 duckdb_session_path: "{{ duckdb_config_directory }}/session.sql"
 
 duckdb_corpus_secret_name: corpus
+duckdb_address_registry_secret_name: address_registry
 
 duckdb_hunt_command_path: /usr/local/bin/hunt

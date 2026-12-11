@@ -288,3 +288,44 @@ SELECT
     count(*) AS record_count
 FROM opencanary_events
 GROUP BY host, dt;
+
+-- The Address Registry gives the AS number, the AS organisation and the country
+-- of an IPv4 source address, from one pinned Registry Release
+-- ({{ corpus_views_address_registry_release }}). Limits of every view that reads it:
+--   * The owner is the owner in the pinned Registry Release month, not on the
+--     event date.
+--   * An IPv6 address gives NULL.
+--   * `country_code` is where the range is located, not where the AS is
+--     registered.
+-- The ranges cover every IPv4 address with no gap and no overlap, so an ASOF join
+-- on ip_from finds the one range of each address.
+{% include 'address_owner.sql.j2' %}
+
+CREATE VIEW address_registry AS
+SELECT
+    ip_from,
+    ip_to,
+    asn,
+    as_organisation,
+    country_code
+FROM read_parquet('s3://{{ address_registry_bucket_name }}/{{ corpus_views_address_registry_object_key }}');
+
+CREATE VIEW honeypot_sessions_enriched AS
+SELECT
+    session.*,
+    owner.asn,
+    owner.as_organisation,
+    owner.country_code
+FROM honeypot_sessions AS session
+ASOF LEFT JOIN address_registry AS owner
+    ON address_owner(session.src_ip) >= owner.ip_from;
+
+CREATE VIEW suricata_alerts_enriched AS
+SELECT
+    alert.*,
+    owner.asn,
+    owner.as_organisation,
+    owner.country_code
+FROM suricata_alerts AS alert
+ASOF LEFT JOIN address_registry AS owner
+    ON address_owner(alert.src_ip) >= owner.ip_from;

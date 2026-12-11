@@ -33,6 +33,23 @@
     mode: "0644"
   notify: Restart timesyncd
 
+# The Hetzner image ships hetzner.conf, which sorts after 10-sensor.conf and overrides NTP.
+- name: Find the timesyncd drop-ins that are not the Sensor drop-in
+  ansible.builtin.find:
+    paths: /etc/systemd/timesyncd.conf.d
+    patterns: "*.conf"
+    excludes: 10-sensor.conf
+  register: time_client_other_dropins
+
+- name: Remove the timesyncd drop-ins that are not the Sensor drop-in
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ time_client_other_dropins.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  notify: Restart timesyncd
+
 - name: Enable network time
   ansible.builtin.command:
     cmd: timedatectl set-ntp true
