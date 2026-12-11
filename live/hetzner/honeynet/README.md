@@ -141,11 +141,11 @@ Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the 
 | Root | Stack component | Owns |
 | --- | --- | --- |
 | `bootstrap/` | `hetzner/honeynet/bootstrap` | The Hetzner SSH key and the Sensor public IPv4. It keeps its state locally. |
-| `live/aws/honeynet/corpus/` | `aws/honeynet/corpus` | The Corpus bucket, the Sensor writer role and the Roles Anywhere trust anchor |
+| [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | The Corpus bucket, the Sensor writer role and the Roles Anywhere trust anchor |
 | `network/` | `hetzner/honeynet/network` | The network `10.20.0.0/24` and its route to the Sensor |
 | `sensor/` | `hetzner/honeynet/sensor` | The Sensor, its firewall and the Log Volume |
 | `honeypots/` | `hetzner/honeynet/honeypots` | `honeypot-1` |
-| `live/aws/honeynet/hunt/` | `aws/honeynet/hunt` | The Hunt Host, its VPC and its scratch bucket |
+| [`live/aws/honeynet/hunt/`](../../aws/honeynet/hunt/README.md) | `aws/honeynet/hunt` | The Hunt Host, its VPC and its scratch bucket |
 
 ## Workflows
 
@@ -240,7 +240,7 @@ A full teardown deletes the Corpus and all retained telemetry. This is not the n
 
 - **IDS or IPS.** Set `suricata_mode` in `ansible/playbooks/group_vars/all.yml`, then run `atmos workflow configure -f honeynet`. nftables does not change.
 - **Rule updates.** A systemd timer runs `suricata-update` daily for ET Open.
-- **Hunt.** The Hunt Host is disposable. To start a hunt on its own, run `atmos workflow apply-hunt -f honeynet`, then `atmos workflow configure-hunt -f honeynet`. To stop it, run `atmos terraform destroy aws/honeynet/hunt -s honeynet`. The Corpus does not change.
+- **Hunt.** To start, run or stop the Hunt Host on its own, see the [`hunt` README](../../aws/honeynet/hunt/README.md).
 
 ## Rules
 
@@ -249,7 +249,7 @@ A full teardown deletes the Corpus and all retained telemetry. This is not the n
 - To add a honeypot port, add it to `honeypot_tcp_ports` in the Sensor root. If the port is below 1024, also map it in `honeypot_port_redirects` in `stacks/_honeynet-defaults.yaml`.
 - Do not open Containment. Send new outbound protocols to the Sinkhole.
 - The Honeynet collects no malware samples.
-- To revoke the Sensor credential, set `sensor_writer_profile_enabled = false` in the `corpus` root and run `atmos terraform apply aws/honeynet/corpus -s honeynet`. There is no CRL.
+- To revoke the Sensor credential, see [Operation](../../aws/honeynet/corpus/README.md#operation) in the `corpus` README. There is no CRL.
 - The Log Volume has delete protection. To destroy the Sensor and keep the logs, run `atmos terraform state rm hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this` before the `destroy` workflow. Before the next `apply`, import it again with `atmos terraform import hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this <volume_id>`.
 - To delete the Log Volume, set `delete_protection = false` on the `sensor_log_volume` module, apply `sensor`, then run the `destroy` workflow.
 - Every banner and identity comes from `honeypot_persona` in `ansible/playbooks/group_vars/all.yml`. Do not set a banner in a role.

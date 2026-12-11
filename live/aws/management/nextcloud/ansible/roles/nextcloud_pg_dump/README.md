@@ -26,7 +26,7 @@ and expect to repair with `occ files:scan --all` afterwards.
 2. Installs `/usr/local/bin/nextcloud-pg-dump.sh`, which dumps via
    `docker exec {{ nextcloud_pg_dump_container }} sh -c 'pg_dumpall -U "$POSTGRES_USER"'`.
    The username is read from the **container's own environment** rather than hardcoded —
-   AIO has changed it before. (It is currently `nextcloud`, on Postgres 18.)
+   AIO has changed it before.
 3. Installs and enables `nextcloud-pg-dump.timer`, firing at
    `{{ nextcloud_pg_dump_oncalendar }}` (default `04:00` UTC, 30 min before the DLM
    snapshot) with `Persistent=true` so a run missed while the instance was down fires on

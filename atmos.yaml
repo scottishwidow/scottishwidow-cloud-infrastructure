@@ -4,7 +4,7 @@ version:
   constraint:
     require: "1.234.1"
     enforcement: fatal
-    message: "This repository requires Atmos 1.232.0 exactly."
+    message: "This repository requires the exact Atmos version in version.constraint.require of atmos.yaml."
 
 components:
   terraform:

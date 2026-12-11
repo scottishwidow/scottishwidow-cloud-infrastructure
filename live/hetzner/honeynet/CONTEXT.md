@@ -1,11 +1,11 @@
 # Honeynet
 
-The `honeynet` environment: hosts that invite attacks so that Suricata has real hostile traffic to inspect. It is hostile by design. No other environment has a path into it, and its only path out is the Sensor's write-only path to the Corpus.
+The `honeynet` environment: hosts that invite attacks so that Suricata has real hostile traffic to inspect. It is hostile by design.
 
 ## Language
 
 **Honeynet**:
-The isolated set of hosts that attract and observe attacks. It has its own Hetzner project, network and SSH key. No other environment has a path into it, and its only path out is the Sensor's write-only path to the Corpus.
+The isolated set of hosts that attract and observe attacks. It has its own Hetzner project, network and SSH key. No other environment has a path into it. Its only path to another environment is the Sensor's write-only path to the Corpus.
 _Avoid_: Lab, sandbox, DMZ
 
 **Honeypot**:
@@ -49,7 +49,7 @@ A search for hostile activity that starts from a hypothesis and is written as SQ
 _Avoid_: Investigation, triage, analysis, threat hunt
 
 **Hunt Host**:
-The host that queries the Corpus. It is not a Honeynet host, it holds a credential, and it is destroyed with the Honeynet.
+The host that queries the Corpus. It is not a Honeynet host. It reads the Corpus through its instance profile, and it is destroyed with the Honeynet.
 _Avoid_: Analysis box, jump host, workstation
 
 **Address Registry**:
