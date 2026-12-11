@@ -59,6 +59,7 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | `corpus_coverage` | One row for each `source`, `host` and `dt`, with the first and last event time and the record count |
 | `address_registry` | The IPv4 ranges of the pinned Registry Release, with `asn`, `as_organisation` and `country_code` |
 | `honeypot_sessions_enriched`, `suricata_alerts_enriched` | The base view, and the `asn`, `as_organisation` and `country_code` of `src_ip` |
+| `hunt_rule_hits` | One row for each Hunt rule, rule revision and `dt`, with the alert count and the first and last alert time. It excludes verification traffic. The SID range is `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). |
 | `verification_markers` | The Cowrie records that only the Honeynet verification run sends, with the Operator address and the time |
 
 ## Provisioning

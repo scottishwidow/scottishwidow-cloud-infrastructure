@@ -18,6 +18,12 @@ corpus_views_names:
   - honeypot_sessions_enriched
   - suricata_alerts_enriched
   - verification_markers
+  - hunt_rule_hits
+
+# The SID range of the Suricata rules from a Hunt. These values must match the
+# Honeynet group_vars/all.yml.
+corpus_views_hunt_sid_min: 1100000
+corpus_views_hunt_sid_max: 1199999
 
 # The Honeynet verification run writes its own traffic into the Corpus. These values
 # must match the Honeynet verify.yml, its group_vars/all.yml and the network root.

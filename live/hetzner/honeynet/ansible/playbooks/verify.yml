@@ -831,6 +831,7 @@
 
   vars:
     verify_eve_log: /var/log/suricata/eve.json
+    verify_suricata_local_rules: /etc/suricata/rules/local.rules
     verify_suricata_rule_directories:
       - /var/lib/suricata/rules
       - /etc/suricata/rules
@@ -893,6 +894,54 @@
         cmd: nft --stateless list ruleset
       register: verify_live_ruleset
       changed_when: false
+      check_mode: false
+
+    - name: Load the local rules alone in a Suricata engine analysis
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          analysis_directory="$(mktemp -d)"
+          trap 'rm -r -- "$analysis_directory"' EXIT
+          if ! analysis_log="$(suricata --engine-analysis -c /etc/suricata/suricata.yaml \
+            -S {{ verify_suricata_local_rules }} -l "$analysis_directory" \
+            --set engine-analysis.rules=yes --set logging.outputs.1.file.enabled=no 2>&1)"; then
+            printf '%s\n' "$analysis_log" >&2
+            exit 1
+          fi
+          python3 -c '
+          import json, re, sys
+          rules_path, analysis_path = sys.argv[1], sys.argv[2]
+          with open(rules_path) as rules:
+              file_sids = sorted(int(sid) for sid in re.findall(r"\bsid:\s*(\d+)\s*;", rules.read()))
+          with open(analysis_path) as analysis:
+              loaded_sids = sorted(json.loads(line)["id"] for line in analysis if line.strip())
+          print(json.dumps({"file_sids": file_sids, "loaded_sids": loaded_sids}))
+          ' {{ verify_suricata_local_rules }} "$analysis_directory/rules.json"
+      register: verify_local_rules_analysis
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    - name: Read the failed rules and the last rule load time of the running Suricata
+      ansible.builtin.shell:
+        cmd: |
+          set -eu
+          failed_rules="$(suricatasc -c ruleset-failed-rules /run/suricata/suricata-command.socket)"
+          reload_time="$(suricatasc -c ruleset-reload-time /run/suricata/suricata-command.socket)"
+          python3 -c '
+          import datetime, json, os, sys
+          failed_rules, reload_time, rules_path = json.loads(sys.argv[1]), json.loads(sys.argv[2]), sys.argv[3]
+          last_rule_load = reload_time["message"][0]["last_reload"]
+          print(json.dumps({
+              "failed_rules": failed_rules["message"],
+              "last_rule_load": last_rule_load,
+              "loaded_after_change": datetime.datetime.fromisoformat(last_rule_load).timestamp()
+                                     >= os.stat(rules_path).st_mtime,
+          }))
+          ' "$failed_rules" "$reload_time" {{ verify_suricata_local_rules }}
+      register: verify_running_ruleset
+      changed_when: false
+      failed_when: false
       check_mode: false
 
     - name: Read the EVE log size and the Sensor time before the probes
@@ -1044,6 +1093,34 @@
           files the account does not own={{ verify_suricata_foreign_files.stdout_lines }};
           rule files the account cannot read={{ verify_suricata_unreadable_rules.stdout_lines }};
           live rule set is the user data rule set={{ verify_live_ruleset.stdout == verify_user_data_ruleset.stdout }}
+
+    - name: Require every local rule and a Hunt rule to load in the running Suricata
+      vars:
+        verify_local_rules: "{{ verify_local_rules_analysis.stdout | default('{}', true) | from_json }}"
+        verify_running: "{{ verify_running_ruleset.stdout | default('{}', true) | from_json }}"
+        verify_hunt_sids: >-
+          {{ verify_local_rules.file_sids | default([])
+             | select('ge', suricata_hunt_sid_min) | select('le', suricata_hunt_sid_max) | list }}
+      ansible.builtin.assert:
+        that:
+          - verify_local_rules_analysis.rc == 0
+          - verify_local_rules.file_sids | default([]) | length > 0
+          - verify_local_rules.file_sids == verify_local_rules.loaded_sids
+          - verify_hunt_sids | length > 0
+          - verify_running_ruleset.rc == 0
+          - verify_running.failed_rules | default(['unknown']) == []
+          - verify_running.loaded_after_change | default(false)
+        fail_msg: >-
+          engine analysis rc={{ verify_local_rules_analysis.rc }} {{ verify_local_rules_analysis.stderr | default('') | trim }};
+          SIDs in local.rules={{ verify_local_rules.file_sids | default('none') }};
+          SIDs that load={{ verify_local_rules.loaded_sids | default('none') }};
+          Hunt SIDs in {{ suricata_hunt_sid_min }}-{{ suricata_hunt_sid_max }}={{ verify_hunt_sids }};
+          running Suricata rc={{ verify_running_ruleset.rc }} {{ verify_running_ruleset.stderr | default('') | trim }};
+          failed rules in the running Suricata={{ verify_running.failed_rules | default('unknown') }};
+          last rule load={{ verify_running.last_rule_load | default('unknown') }},
+          loaded after the last local.rules change={{ verify_running.loaded_after_change | default('unknown') }}
+        success_msg: >-
+          All {{ verify_local_rules.file_sids | length }} local rules load, with Hunt SIDs {{ verify_hunt_sids }}.
 
     - name: Require the canary alerts, a PCAP file of the alert flow and EVE events from the Dark Port
       vars:

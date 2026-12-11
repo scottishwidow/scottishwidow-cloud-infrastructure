@@ -392,3 +392,18 @@ SELECT
 FROM suricata_alerts AS alert
 ASOF LEFT JOIN address_registry AS owner
     ON address_owner(alert.src_ip) >= owner.ip_from;
+
+-- One row for each Hunt rule, rule revision and day with alerts from intruder traffic.
+CREATE VIEW hunt_rule_hits AS
+SELECT
+    signature_id,
+    signature_rev,
+    any_value(signature) AS signature,
+    dt,
+    count(*) AS hits,
+    min(event_time) AS first_seen,
+    max(event_time) AS last_seen
+FROM suricata_alerts
+WHERE signature_id BETWEEN {{ corpus_views_hunt_sid_min }} AND {{ corpus_views_hunt_sid_max }}
+    AND NOT verification
+GROUP BY signature_id, signature_rev, dt;
