@@ -45,6 +45,11 @@
       "pinDigests": true
     },
     {
+      "description": "Hold HashiCorp provider and CLI updates until HashiCorp confirms release signing key rotation",
+      "matchPackageNames": ["hashicorp/**"],
+      "enabled": false
+    },
+    {
       "description": "Nextcloud AIO updates its own mastercontainer and must stay on latest",
       "matchPackageNames": ["nextcloud/all-in-one"],
       "enabled": false
