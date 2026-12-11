@@ -37,7 +37,7 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 | Playbook | Does |
 | --- | --- |
 | `site.yml` | Runs the `duckdb` and `corpus_views` roles |
-| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow, that `corpus_coverage` has rows for each source, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation. |
+| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation. |
 
 | Role | Does |
 | --- | --- |

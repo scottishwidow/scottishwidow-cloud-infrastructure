@@ -135,7 +135,11 @@ SELECT
     record->>'$.input' AS input,
     record->>'$.url' AS url,
     record->>'$.shasum' AS shasum,
-    TRY_CAST(record->>'$.duration' AS DOUBLE) AS duration_seconds,
+    -- Cowrie 3.0.4 and later write duration_ms. Earlier versions wrote duration in seconds.
+    coalesce(
+        TRY_CAST(record->>'$.duration_ms' AS DOUBLE) / 1000,
+        TRY_CAST(record->>'$.duration' AS DOUBLE)
+    ) AS duration_seconds,
     record->>'$.message' AS message,
     record,
     host,
