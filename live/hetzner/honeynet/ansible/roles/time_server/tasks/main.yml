@@ -14,6 +14,21 @@
     mode: "0644"
   notify: Restart chrony
 
+# chrony opens the NTP port only when it starts with an allow directive. A run that
+# failed before its handlers leaves chrony without the port.
+- name: Read whether chrony serves NTP
+  ansible.builtin.command:
+    argv:
+      - ss
+      - --no-header
+      - --udp
+      - --listening
+      - --numeric
+      - sport = :123
+  register: time_server_ntp_socket
+  changed_when: time_server_ntp_socket.stdout | length == 0
+  notify: Restart chrony
+
 - name: Enable and start chrony
   ansible.builtin.systemd_service:
     name: chrony.service
