@@ -59,6 +59,7 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | `corpus_coverage` | One row for each `source`, `host` and `dt`, with the first and last event time and the record count |
 | `address_registry` | The IPv4 ranges of the pinned Registry Release, with `asn`, `as_organisation` and `country_code` |
 | `honeypot_sessions_enriched`, `suricata_alerts_enriched` | The base view, and the `asn`, `as_organisation` and `country_code` of `src_ip` |
+| `hunt_rule_hits` | One row for each Suricata rule from a Hunt, rule revision and `dt`, with the alert count and the first and last alert time. It excludes verification traffic. The SID range is `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). |
 | `verification_markers` | The Cowrie records that only the Honeynet verification run sends, with the Operator address and the time |
 
 ## Provisioning
@@ -104,6 +105,7 @@ The Corpus does not change. The `destroy` workflow also destroys this root first
 - The only transport to the Hunt Host is SSM. There is no SSH key and no inbound port.
 - `corpus_bucket_prefix` and `address_registry_bucket_prefix` must match the same variables in the `corpus` root.
 - `hunt_host_instance_type` must be arm64, to match the AMI.
+- `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` must match `suricata_hunt_sid_min` and `suricata_hunt_sid_max` in the Honeynet [`group_vars/all.yml`](../../../hetzner/honeynet/ansible/playbooks/group_vars/all.yml).
 - The `tags` must not match the management VPC data source in the Nextcloud root.
 - Do not store Corpus data in the hunt database. Change a view in `roles/corpus_views/templates/views.sql.j2`, then run `configure-hunt`.
 

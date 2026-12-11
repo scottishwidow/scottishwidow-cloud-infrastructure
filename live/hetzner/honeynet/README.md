@@ -248,6 +248,13 @@ A full teardown deletes the Corpus, all retained telemetry and the Address Regis
 
 - **IDS or IPS.** Set `suricata_mode` in `ansible/playbooks/group_vars/all.yml`, then run `atmos workflow configure -f honeynet`. nftables does not change.
 - **Rule updates.** A systemd timer runs `suricata-update` daily for ET Open.
+- **Rules from a Hunt.** Add the rule to `ansible/roles/suricata/templates/local.rules.j2`:
+  - Use the action `alert`, so that the Honeypot still records the session.
+  - Give it a SID between `suricata_hunt_sid_min` and `suricata_hunt_sid_max` in `ansible/playbooks/group_vars/all.yml`, and a `msg` that starts with `HONEYNET HUNT`.
+  - Match the commands, not an address or a URL. The repository is public.
+  - Increase `rev` when you change a rule.
+
+  Then run `atmos workflow configure -f honeynet` and `atmos workflow verify -f honeynet`. `verify` fails when a local rule does not load. To count the alerts, query `hunt_rule_hits` on the Hunt Host.
 - **Hunt.** To start, run or stop the Hunt Host on its own, see the [`hunt` README](../../aws/honeynet/hunt/README.md).
 
 ### Address Registry refresh

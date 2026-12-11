@@ -42,4 +42,8 @@ suricata_canary_rules:
     sid: 1000002
     content: HONEYNET-CANARY-DROP-7d52a0
 
+# Rules from a Hunt use SIDs in this range. The Hunt view hunt_rule_hits reads the same range.
+suricata_hunt_sid_min: 1100000
+suricata_hunt_sid_max: 1199999
+
 evebox_port: 5636
