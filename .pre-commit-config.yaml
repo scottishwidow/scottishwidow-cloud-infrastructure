@@ -26,6 +26,17 @@ repos:
       - id: markdownlint
         exclude: ^\.claude/
 
+  - repo: local
+    hooks:
+      - id: lychee
+        name: lychee (local links and anchors)
+        language: docker_image
+        entry: lycheeverse/lychee@sha256:e2d19e57cf6ab037026f20b8e449a1f30d9d7f81eef4194763aab2eab20bd28d  # lychee 0.24.2
+        args: [--offline, --include-fragments, --no-progress]
+        types: [markdown]
+        exclude: ^\.claude/
+        require_serial: true
+
   - repo: https://github.com/adrienverge/yamllint
     rev: cba56bcde1fdd01c1deb3f945e69764c291a6530  # frozen: v1.38.0
     hooks:

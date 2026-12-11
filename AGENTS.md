@@ -7,9 +7,8 @@ This file defines how coding agents should operate in this repository.
 **An agent must:**
 
 - **Be concise.** Write in ASD-STE100 Simplified Technical English.
-- **Never use emojis** in Markdown documentation.
-- **Write well-structured documentation** with appropriate headings.
 - **Never document** anything unless asked specifically to do so.
+- **Before you write or change documentation**, read `DOCUMENTATION.md` and obey it.
 
 ## Code Comments
 
