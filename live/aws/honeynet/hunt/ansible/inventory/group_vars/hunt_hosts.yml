@@ -17,3 +17,7 @@ corpus_bucket_name: >-
      or undef(hint='CORPUS_BUCKET is required: export it from `terraform output -raw corpus_bucket_name`') }}
 
 corpus_region: "{{ ansible_aws_ssm_region }}"
+
+address_registry_bucket_name: >-
+  {{ lookup('ansible.builtin.env', 'ADDRESS_REGISTRY_BUCKET')
+     or undef(hint='ADDRESS_REGISTRY_BUCKET is required: export it from `terraform output -raw address_registry_bucket_name`') }}

@@ -12,4 +12,12 @@ CREATE OR REPLACE SECRET {{ duckdb_corpus_secret_name }} (
     SCOPE 's3://{{ corpus_bucket_name }}',
     REFRESH auto
 );
+CREATE OR REPLACE SECRET {{ duckdb_address_registry_secret_name }} (
+    TYPE s3,
+    PROVIDER credential_chain,
+    CHAIN 'instance',
+    REGION '{{ corpus_region }}',
+    SCOPE 's3://{{ address_registry_bucket_name }}',
+    REFRESH auto
+);
 .output

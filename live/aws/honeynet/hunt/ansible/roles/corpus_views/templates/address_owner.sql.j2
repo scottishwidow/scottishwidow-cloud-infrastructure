@@ -1,0 +1,12 @@
+-- address_owner(ip) gives the integer form of a dotted-quad IPv4 address, the key
+-- of the address_registry ranges. It gives NULL for an IPv6 address, for an
+-- octet above 255 and for any other text.
+CREATE MACRO address_owner(ip) AS
+    CASE WHEN regexp_full_match(ip, '[0-9]{1,3}(\.[0-9]{1,3}){3}') THEN
+        (
+            TRY_CAST(split_part(ip, '.', 1) AS UTINYINT)::UBIGINT * 16777216
+            + TRY_CAST(split_part(ip, '.', 2) AS UTINYINT)::UBIGINT * 65536
+            + TRY_CAST(split_part(ip, '.', 3) AS UTINYINT)::UBIGINT * 256
+            + TRY_CAST(split_part(ip, '.', 4) AS UTINYINT)::UBIGINT
+        )::UINTEGER
+    END;

@@ -14,3 +14,17 @@ corpus_views_names:
   - honeypot_sessions
   - flow_sessions
   - corpus_coverage
+  - address_registry
+  - honeypot_sessions_enriched
+  - suricata_alerts_enriched
+
+# The pinned Registry Release. The views, the refresh-address-registry workflow and
+# verify-hunt read these values. A refresh prints them for a new month.
+corpus_views_address_registry_release: "2026-12"
+corpus_views_address_registry_asn_checksum: sha256:a376057e9bccfdce28dc9e64e9912a5a12d0bc56ef1989eddcbcb9056b940be1
+corpus_views_address_registry_country_checksum: sha256:903c1c7f052b5a42683c5b81190b4017a1f6356de6950fe7ef6218960684792d
+# Two builds from the same source files with the pinned DuckDB version give the same file.
+corpus_views_address_registry_parquet_checksum: sha256:bcbe3569d327b949a40a4baef259acaeea76cc436e11faccda9a0cd114d7e4fb
+corpus_views_address_registry_object_name: address-registry-ipv4.parquet
+corpus_views_address_registry_object_key: >-
+  {{ corpus_views_address_registry_release }}/{{ corpus_views_address_registry_object_name }}
