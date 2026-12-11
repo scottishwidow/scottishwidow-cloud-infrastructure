@@ -1,4 +1,4 @@
 ---
 collections:
   - name: amazon.aws
-    version: ">=12.1.0,<12.2.0"
+    version: ">=12.2.0,<12.3.0"
