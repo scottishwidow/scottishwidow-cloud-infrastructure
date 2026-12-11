@@ -17,6 +17,17 @@ corpus_views_names:
   - address_registry
   - honeypot_sessions_enriched
   - suricata_alerts_enriched
+  - verification_markers
+
+# The Honeynet verification run writes its own traffic into the Corpus. These values
+# must match the Honeynet verify.yml, its group_vars/all.yml and the network root.
+corpus_views_verification_cowrie_input_pattern: "echo session-evidence-[0-9]+|.*HONEYNET-CANARY-.*"
+corpus_views_verification_cowrie_password: Tr0ub4dor-not-listed
+corpus_views_verification_window_minutes: 30
+corpus_views_verification_honeynet_address_prefix: "10.20.0."
+corpus_views_verification_outbound_addresses:
+  - 1.1.1.1
+  - 8.8.8.8
 
 # The pinned Registry Release. The views, the refresh-address-registry workflow and
 # verify-hunt read these values. A refresh prints them for a new month.

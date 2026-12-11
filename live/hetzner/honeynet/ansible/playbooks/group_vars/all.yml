@@ -1,6 +1,9 @@
 ---
 verify_cowrie_username: root
 verify_cowrie_password: letmein
+# The Hunt views find verification traffic by this password, the canary contents, the
+# Session Evidence nonce and the verify addresses. Keep corpus_views_verification_* in
+# live/aws/honeynet/hunt/ansible/roles/corpus_views/defaults/main.yml the same.
 verify_cowrie_denied_password: Tr0ub4dor-not-listed
 verify_cowrie_download_url: http://1.1.1.1/malware.sh
 
