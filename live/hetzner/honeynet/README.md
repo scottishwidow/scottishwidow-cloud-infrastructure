@@ -141,7 +141,7 @@ Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the 
 | Root | Stack component | Owns |
 | --- | --- | --- |
 | `bootstrap/` | `hetzner/honeynet/bootstrap` | The Hetzner SSH key and the Sensor public IPv4. It keeps its state locally. |
-| [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | The Corpus bucket, the Sensor writer role and the Roles Anywhere trust anchor |
+| [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | The Corpus bucket, the Address Registry bucket, the Sensor writer role and the Roles Anywhere trust anchor |
 | `network/` | `hetzner/honeynet/network` | The network `10.20.0.0/24` and its route to the Sensor |
 | `sensor/` | `hetzner/honeynet/sensor` | The Sensor, its firewall and the Log Volume |
 | `honeypots/` | `hetzner/honeynet/honeypots` | `honeypot-1` |
@@ -149,7 +149,7 @@ Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the 
 
 ## Workflows
 
-The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE`. All workflows except `apply-hunt`, `configure-hunt` and `verify-hunt` also need `HONEYNET_HCLOUD_TOKEN`.
+The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt` and `refresh-address-registry` also need `HONEYNET_HCLOUD_TOKEN`.
 
 | Workflow | Does |
 | --- | --- |
@@ -160,6 +160,7 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 | `apply-hunt` | Applies `hunt` alone. |
 | `configure-hunt` | Installs DuckDB on the Hunt Host and creates the normalising views. |
 | `verify-hunt` | Runs the Hunt `verify.yml`. Run `verify` first. |
+| `refresh-address-registry` | Builds one Registry Release on the workstation and uploads it to the Address Registry. See [Address Registry refresh](#address-registry-refresh). |
 | `destroy-corpus` | Destroys `corpus` alone. See [Full teardown](#full-teardown). |
 
 ## Provisioning
@@ -222,11 +223,11 @@ The workflow does not turn off delete protection. Do these steps by hand first:
 
 ### Full teardown
 
-A full teardown deletes the Corpus and all retained telemetry. This is not the normal procedure. [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) keeps `corpus` across a Teardown.
+A full teardown deletes the Corpus, all retained telemetry and the Address Registry. This is not the normal procedure. [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) keeps `corpus` across a Teardown.
 
 `destroy-corpus` is the only workflow that destroys `corpus`. The `corpus` root reads `pki/ca.crt` and the Sensor primary IP, so run it while `pki/` and `bootstrap` still exist. Run each step in this order:
 
-1. Empty the Corpus bucket by hand, including all object versions and delete markers. The bucket is versioned. `destroy-corpus` does not empty it, and it stops with an error while the bucket holds objects.
+1. Empty the Corpus bucket and the Address Registry bucket by hand, including all object versions and delete markers. The buckets are versioned. `destroy-corpus` does not empty them, and it stops with an error while a bucket holds objects.
 2. `atmos workflow destroy-corpus -f honeynet`
 3. Do the [Teardown](#teardown). This also deletes the Hetzner SSH key.
 
@@ -241,6 +242,31 @@ A full teardown deletes the Corpus and all retained telemetry. This is not the n
 - **IDS or IPS.** Set `suricata_mode` in `ansible/playbooks/group_vars/all.yml`, then run `atmos workflow configure -f honeynet`. nftables does not change.
 - **Rule updates.** A systemd timer runs `suricata-update` daily for ET Open.
 - **Hunt.** To start, run or stop the Hunt Host on its own, see the [`hunt` README](../../aws/honeynet/hunt/README.md).
+
+### Address Registry refresh
+
+The Hunt views read one pinned Registry Release. The pins are the `corpus_views_address_registry_*` values in [`roles/corpus_views/defaults/main.yml`](../../aws/honeynet/hunt/ansible/roles/corpus_views/defaults/main.yml). DB-IP keeps only the current and the previous month online, so upload a month before it goes offline. The `corpus` root must exist. The Honeynet and the Hunt Host need not exist.
+
+Do these steps from the repository root:
+
+1. Open the DB-IP download pages for [IP to ASN Lite](https://db-ip.com/db/download/ip-to-asn-lite) and [IP to Country Lite](https://db-ip.com/db/download/ip-to-country-lite). Copy the SHA1 of the CSV file of each for the month.
+2. Run the workflow with the Operator profile:
+
+   ```sh
+   export ADDRESS_REGISTRY_MONTH=YYYY-MM
+   export ADDRESS_REGISTRY_ASN_SHA1=<sha1 of the ASN file>
+   export ADDRESS_REGISTRY_COUNTRY_SHA1=<sha1 of the country file>
+   atmos workflow refresh-address-registry -f honeynet
+   ```
+
+   The workflow checks each decompressed CSV file against the SHA1 before the build. For the pinned month, it checks each download against the pinned sha256 instead and needs no SHA1. It also checks the Parquet file against the pinned sha256 before the upload.
+3. Compare the printed SHA1 values with the DB-IP download pages again.
+4. Copy the printed pins into `roles/corpus_views/defaults/main.yml` and commit them.
+5. Run `atmos workflow configure-hunt -f honeynet`, then `atmos workflow verify-hunt -f honeynet`, when the Hunt Host exists.
+
+An upload never replaces a month. A second run for the same month stops at the upload, and the object does not change.
+
+IP Geolocation by [DB-IP](https://db-ip.com).
 
 ## Rules
 
@@ -263,3 +289,4 @@ A full teardown deletes the Corpus and all retained telemetry. This is not the n
 - [ADR-0017](../../../docs/adr/0017-the-sensor-logs-live-on-a-volume-that-outlives-the-sensor.md): the Log Volume
 - [ADR-0025](../../../docs/adr/0025-every-honeypot-service-claims-one-ubuntu-persona.md): the Persona
 - [ADR-0019](../../../docs/adr/0019-the-sensor-holds-no-long-lived-aws-credential.md): the Sensor credential
+- [ADR-0024](../../../docs/adr/0024-the-address-registry-lives-outside-the-corpus.md): the Address Registry

@@ -66,6 +66,12 @@ variable "corpus_bucket_prefix" {
   default     = "scottishwidow-honeynet-corpus"
 }
 
+variable "address_registry_bucket_prefix" {
+  description = "Name prefix of the Address Registry bucket. It must match the prefix in the `corpus` root."
+  type        = string
+  default     = "scottishwidow-address-registry"
+}
+
 variable "ssm_scratch_bucket_prefix" {
   description = "Name prefix for the aws_ssm scratch bucket of the Hunt Ansible. The account ID, region, and `-an` namespace suffix are appended (final name: <prefix>-<account-id>-<region>-an)."
   type        = string

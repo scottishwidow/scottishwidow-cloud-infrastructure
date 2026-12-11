@@ -27,3 +27,8 @@ output "corpus_bucket_name" {
   description = "Name of the Corpus bucket that the Hunt Host reads"
   value       = local.corpus_bucket_name
 }
+
+output "address_registry_bucket_name" {
+  description = "Name of the Address Registry bucket that the Hunt Host reads"
+  value       = local.address_registry_bucket_name
+}

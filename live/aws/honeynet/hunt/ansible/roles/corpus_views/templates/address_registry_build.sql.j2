@@ -1,0 +1,133 @@
+-- Builds one Registry Release from the DB-IP Lite ASN and country files. Each
+-- output row is one IPv4 range where the AS number, the AS organisation and the
+-- country are constant. The rows cover 0.0.0.0 to 255.255.255.255 with no gap and
+-- no overlap, so an ASOF join on ip_from finds the one row of each address.
+.bail on
+.output /dev/null
+SET autoinstall_known_extensions = false;
+SET threads = 1;
+
+{% include 'address_owner.sql.j2' %}
+
+CREATE TEMP TABLE asn_ranges AS
+SELECT
+    address_owner(start_ip) AS ip_from,
+    address_owner(end_ip) AS ip_to,
+    TRY_CAST(nullif(trim(asn), '') AS UINTEGER) AS asn,
+    nullif(trim(as_organisation), '') AS as_organisation
+FROM read_csv(
+    '{{ address_registry_build_asn_csv }}',
+    header = false,
+    delim = ',',
+    quote = '"',
+    escape = '"',
+    columns = {'start_ip': 'VARCHAR', 'end_ip': 'VARCHAR', 'asn': 'VARCHAR', 'as_organisation': 'VARCHAR'}
+)
+WHERE address_owner(start_ip) IS NOT NULL;
+
+-- DB-IP gives ZZ to a range that has no country, such as 10.0.0.0/8.
+CREATE TEMP TABLE country_ranges AS
+SELECT
+    address_owner(start_ip) AS ip_from,
+    address_owner(end_ip) AS ip_to,
+    nullif(nullif(trim(country_code), ''), 'ZZ') AS country_code
+FROM read_csv(
+    '{{ address_registry_build_country_csv }}',
+    header = false,
+    delim = ',',
+    quote = '"',
+    escape = '"',
+    columns = {'start_ip': 'VARCHAR', 'end_ip': 'VARCHAR', 'country_code': 'VARCHAR'}
+)
+WHERE address_owner(start_ip) IS NOT NULL;
+
+SELECT CASE WHEN count(*) > 0 THEN error('The ASN file has ' || count(*) || ' invalid or overlapping IPv4 ranges.') END
+FROM (
+    SELECT ip_from, ip_to, lag(ip_to) OVER (ORDER BY ip_from) AS previous_ip_to
+    FROM asn_ranges
+)
+WHERE ip_to IS NULL OR ip_to < ip_from OR ip_from <= previous_ip_to;
+
+SELECT CASE WHEN count(*) > 0 THEN error('The country file has ' || count(*) || ' invalid or overlapping IPv4 ranges.') END
+FROM (
+    SELECT ip_from, ip_to, lag(ip_to) OVER (ORDER BY ip_from) AS previous_ip_to
+    FROM country_ranges
+)
+WHERE ip_to IS NULL OR ip_to < ip_from OR ip_from <= previous_ip_to;
+
+-- Each range of either file starts a segment, and so does the address after it.
+CREATE TEMP TABLE segments AS
+SELECT
+    boundary AS ip_from,
+    coalesce(lead(boundary) OVER (ORDER BY boundary) - 1, 4294967295) AS ip_to
+FROM (
+    SELECT 0::UBIGINT AS boundary
+    UNION
+    SELECT ip_from FROM asn_ranges
+    UNION
+    SELECT ip_to::UBIGINT + 1 FROM asn_ranges
+    UNION
+    SELECT ip_from FROM country_ranges
+    UNION
+    SELECT ip_to::UBIGINT + 1 FROM country_ranges
+)
+WHERE boundary <= 4294967295;
+
+CREATE TEMP TABLE segment_owners AS
+SELECT
+    segment.ip_from,
+    segment.ip_to,
+    CASE WHEN segment.ip_from <= asn_range.ip_to THEN asn_range.asn END AS asn,
+    CASE WHEN segment.ip_from <= asn_range.ip_to THEN asn_range.as_organisation END AS as_organisation,
+    CASE WHEN segment.ip_from <= country_range.ip_to THEN country_range.country_code END AS country_code
+FROM segments AS segment
+ASOF LEFT JOIN asn_ranges AS asn_range ON segment.ip_from >= asn_range.ip_from
+ASOF LEFT JOIN country_ranges AS country_range ON segment.ip_from >= country_range.ip_from;
+
+-- Adjacent segments with the same owner become one range.
+CREATE TEMP TABLE registry_ranges AS
+SELECT
+    min(ip_from)::UINTEGER AS ip_from,
+    max(ip_to)::UINTEGER AS ip_to,
+    any_value(asn) AS asn,
+    any_value(as_organisation) AS as_organisation,
+    any_value(country_code) AS country_code
+FROM (
+    SELECT *, sum(owner_changed) OVER (ORDER BY ip_from) AS range_number
+    FROM (
+        SELECT
+            *,
+            CASE
+                WHEN (asn, as_organisation, country_code)
+                    IS NOT DISTINCT FROM lag((asn, as_organisation, country_code)) OVER (ORDER BY ip_from)
+                THEN 0 ELSE 1
+            END AS owner_changed
+        FROM segment_owners
+    )
+)
+GROUP BY range_number;
+
+SELECT CASE WHEN count(*) > 0 THEN error('The Registry Release has ' || count(*) || ' gaps or overlaps.') END
+FROM (
+    SELECT ip_from, lag(ip_to) OVER (ORDER BY ip_from) AS previous_ip_to
+    FROM registry_ranges
+)
+WHERE (previous_ip_to IS NULL AND ip_from <> 0)
+   OR (previous_ip_to IS NOT NULL AND ip_from::UBIGINT <> previous_ip_to::UBIGINT + 1);
+
+SELECT CASE WHEN max(ip_to) <> 4294967295 THEN error('The Registry Release ends before 255.255.255.255.') END
+FROM registry_ranges;
+
+COPY (
+    SELECT ip_from, ip_to, asn, as_organisation, country_code
+    FROM registry_ranges
+    ORDER BY ip_from
+) TO '{{ address_registry_build_parquet }}' (FORMAT parquet, COMPRESSION zstd);
+
+.output
+.mode json
+SELECT
+    count(*) AS ranges,
+    count(asn) AS ranges_with_asn,
+    count(country_code) AS ranges_with_country
+FROM registry_ranges;
