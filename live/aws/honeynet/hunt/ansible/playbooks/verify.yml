@@ -264,6 +264,39 @@
           {{ verify_probe.session }}. The session starts {{ verify_probe_flow.session_start_offset_seconds }} s
           after the flow.
 
+    - name: Count the closed Cowrie sessions that have a duration
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT count(*) AS closed, count(duration_seconds) AS with_duration
+            FROM cowrie_events
+            WHERE dt >= current_date - {{ verify_probe_lookback_days }}
+              AND event_id = 'cowrie.session.closed';
+      register: verify_cowrie_duration
+      changed_when: false
+      failed_when: false
+
+    - name: Require a duration on every closed Cowrie session
+      vars:
+        verify_duration: "{{ verify_cowrie_duration.stdout | default('[{}]', true) | from_json | first }}"
+      ansible.builtin.assert:
+        that:
+          - verify_cowrie_duration.rc == 0
+          - verify_duration.closed | default(0) | int > 0
+          - verify_duration.with_duration | default(-1) | int == verify_duration.closed | default(0) | int
+        fail_msg: >-
+          cowrie_events gives no duration_seconds for some closed sessions in the last
+          {{ verify_probe_lookback_days }} days: {{ verify_duration }}. Cowrie may have renamed the field.
+          rc={{ verify_cowrie_duration.rc | default('none') }} stdout={{ verify_cowrie_duration.stdout | default('') }}
+          stderr={{ verify_cowrie_duration.stderr | default('') }}
+        success_msg: >-
+          All {{ verify_duration.closed }} closed Cowrie sessions in the last {{ verify_probe_lookback_days }} days
+          have a duration.
+
     - name: Read the collection coverage of each source
       ansible.builtin.command:
         argv:
