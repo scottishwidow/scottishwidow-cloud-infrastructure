@@ -114,4 +114,3 @@ The state bucket `bootstrap` roots, `live/aws/management/bootstrap` and `live/he
 ## Documentation
 
 - [Architecture decision records](./docs/adr/)
-- [Runbooks](./docs/runbooks/)

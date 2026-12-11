@@ -64,8 +64,7 @@ Considered and rejected:
   eliminates — files uploaded in that window exist on disk but are absent from
   `oc_filecache` (invisible to Nextcloud); files deleted in it are referenced by the
   database but gone from disk. It is for a corrupt Postgres cluster that will not
-  WAL-replay, and its use requires `occ files:scan --all` to repair. See
-  [the restore runbook](../runbooks/nextcloud-restore.md).
+  WAL-replay, and its use requires `occ files:scan --all` to repair.
 - The dump is written by Postgres **18**, so it can only be restored into an 18-or-newer
   cluster. A snapshot restore has no such constraint.
 - Retention is bounded (7/4/6), so a corruption undetected for more than ~6 months is not

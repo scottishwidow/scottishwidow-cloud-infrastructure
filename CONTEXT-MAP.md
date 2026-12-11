@@ -17,7 +17,6 @@
   a patch where a human asked for one. It was a proof of concept, it worked, and its
   code, workflows and design are held at the tag `poc/iac-security-triage` rather
   than on `main`. Trivy still scans and still raises alerts; nothing triages them.
-  To bring it back, see [the restore runbook](./docs/runbooks/iac-security-triage-restore.md).
 
 ## Relationships
 

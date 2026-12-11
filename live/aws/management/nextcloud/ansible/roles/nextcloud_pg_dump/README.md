@@ -18,8 +18,7 @@ exactly the skew the snapshot eliminates: files uploaded in that window exist on
 are invisible to Nextcloud, and files deleted in it are referenced by the database but gone.
 
 Reach for it **only** when the Postgres cluster itself is corrupt and will not WAL-replay,
-and expect to repair with `occ files:scan --all` afterwards. See
-[the restore runbook](../../../../../../../docs/runbooks/nextcloud-restore.md).
+and expect to repair with `occ files:scan --all` afterwards.
 
 ## What it does
 

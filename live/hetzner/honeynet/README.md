@@ -230,8 +230,6 @@ A full teardown deletes the Corpus and all retained telemetry. This is not the n
 2. `atmos workflow destroy-corpus -f honeynet`
 3. Do the [Teardown](#teardown). This also deletes the Hetzner SSH key.
 
-To move an address that an older revision created in the `sensor` root, follow [the address move runbook](../../../docs/runbooks/honeynet-sensor-address-move.md).
-
 ## Operation
 
 - **EveBox.** Open an SSH local forward, then go to `http://localhost:5636`:

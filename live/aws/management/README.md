@@ -57,12 +57,6 @@ atmos terraform plan aws/management/nextcloud -s aws-management
 - The backup policy takes nightly EBS snapshots of the instance. The snapshot is the restore path. The `pg_dumpall` escape-hatch dump is not.
 - Do not initialize a root on the retired key `mgmt/terraform.tfstate`.
 
-## Runbooks
-
-- [Nextcloud restore from an EBS snapshot](../../../docs/runbooks/nextcloud-restore.md)
-- [Nextcloud AIO smoke test](../../../docs/runbooks/nextcloud-smoke-test.md)
-- [Split the management state](../../../docs/runbooks/management-state-split.md)
-
 ## Decisions
 
 - [ADR-0001](../../../docs/adr/0001-ansible-over-ssm.md): Ansible over SSM
