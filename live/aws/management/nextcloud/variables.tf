@@ -61,3 +61,19 @@ variable "ssm_scratch_expiration_days" {
     error_message = "Lifecycle expiration must be at least 1 day."
   }
 }
+
+variable "home_next_cloud_certbot_user_name" {
+  description = "Name of the IAM user that Certbot on the home Nextcloud uses to answer Let's Encrypt DNS-01 challenges. The home Nextcloud is not the Nextcloud instance."
+  type        = string
+  default     = "nextcloud-certbot"
+}
+
+variable "home_next_cloud_domain" {
+  description = "Domain that Certbot on the home Nextcloud requests a certificate for. The user can change only the _acme-challenge TXT record of this domain. Set in secret.auto.tfvars."
+  type        = string
+}
+
+variable "home_next_cloud_hosted_zone_id" {
+  description = "ID of the public Route 53 hosted zone that contains home_next_cloud_domain. Set in secret.auto.tfvars."
+  type        = string
+}
