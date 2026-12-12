@@ -17,3 +17,7 @@ data "aws_subnet" "public_zone_1" {
   vpc_id     = data.aws_vpc.management.id
   cidr_block = "172.16.128.0/19"
 }
+
+data "aws_route53_zone" "home_next_cloud" {
+  zone_id = var.home_next_cloud_hosted_zone_id
+}
