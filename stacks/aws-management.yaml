@@ -2,3 +2,4 @@ components:
   terraform:
     aws/management/network: {}
     aws/management/nextcloud: {}
+    aws/management/dns: {}
