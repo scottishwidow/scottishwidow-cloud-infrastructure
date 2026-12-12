@@ -129,48 +129,10 @@ module "ssm_scratch" {
   tags = var.tags
 }
 
-module "home_next_cloud_certbot" {
-  source  = "terraform-aws-modules/iam/aws//modules/iam-user"
-  version = "6.11.3"
+removed {
+  from = module.home_next_cloud_certbot
 
-  name = var.home_next_cloud_certbot_user_name
-
-  create_login_profile = false
-  create_access_key    = false
-
-  create_inline_policy = true
-  inline_policy_permissions = {
-    # Certbot finds the hosted zone with ListHostedZones, which supports no resource-level permissions.
-    FindHostedZone = {
-      actions   = ["route53:ListHostedZones"]
-      resources = ["*"]
-    }
-    WaitForChange = {
-      actions   = ["route53:GetChange"]
-      resources = ["arn:aws:route53:::change/*"]
-    }
-    ManageAcmeChallengeRecord = {
-      actions   = ["route53:ChangeResourceRecordSets"]
-      resources = [data.aws_route53_zone.home_next_cloud.arn]
-      condition = [
-        {
-          test     = "ForAllValues:StringEquals"
-          variable = "route53:ChangeResourceRecordSetsNormalizedRecordNames"
-          values   = ["_acme-challenge.${lower(trimsuffix(var.home_next_cloud_domain, "."))}"]
-        },
-        {
-          test     = "ForAllValues:StringEquals"
-          variable = "route53:ChangeResourceRecordSetsRecordTypes"
-          values   = ["TXT"]
-        },
-        {
-          test     = "ForAllValues:StringEquals"
-          variable = "route53:ChangeResourceRecordSetsActions"
-          values   = ["UPSERT", "DELETE"]
-        },
-      ]
-    }
+  lifecycle {
+    destroy = false
   }
-
-  tags = var.tags
 }

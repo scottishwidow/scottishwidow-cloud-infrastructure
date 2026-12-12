@@ -4,7 +4,7 @@ output "next_cloud_public_ip" {
 }
 
 output "next_cloud_domain" {
-  description = "Public domain the Nextcloud A record should point at."
+  description = "Public domain of the Nextcloud instance."
   value       = var.domain
 }
 
@@ -21,9 +21,4 @@ output "ssm_scratch_bucket_name" {
 output "ssm_scratch_bucket_region" {
   description = "Region of the S3 scratch bucket."
   value       = module.ssm_scratch.s3_bucket_region
-}
-
-output "home_next_cloud_certbot_user_name" {
-  description = "IAM user for Certbot on the home Nextcloud. Create its access key out of band: aws iam create-access-key --user-name <name>."
-  value       = module.home_next_cloud_certbot.name
 }
