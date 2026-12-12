@@ -14,18 +14,13 @@ variable "tags" {
   }
 }
 
-variable "hosted_zone_id" {
-  description = "ID of the public hosted zone that the Route 53 Registrar created with the domain registration. Set in secret.auto.tfvars."
-  type        = string
-}
-
 variable "domain_name" {
   description = "Registered domain and name of the hosted zone. Set in secret.auto.tfvars."
   type        = string
 }
 
 variable "hosted_zone_comment" {
-  description = "Comment of the hosted zone. The default is the comment that the Route 53 Registrar set, so the import does not change it."
+  description = "Comment of the hosted zone. The default is the comment that the Route 53 Registrar set. Keep it, or Terraform changes the comment of the hosted zone."
   type        = string
   default     = "HostedZone created by Route53 Registrar"
 }

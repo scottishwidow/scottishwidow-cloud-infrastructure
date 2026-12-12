@@ -128,11 +128,3 @@ module "ssm_scratch" {
 
   tags = var.tags
 }
-
-removed {
-  from = module.home_next_cloud_certbot
-
-  lifecycle {
-    destroy = false
-  }
-}
