@@ -292,6 +292,43 @@
         success_msg: >-
           flow_sessions marks Cowrie session {{ verify_probe.session }} as verification traffic.
 
+- name: Join Suricata alerts to the probe session by flow_id
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                count(*) AS alerts,
+                any_value(flow_id) AS flow_id,
+                bool_and(verification) AS verification
+            FROM alert_flow_sessions
+            WHERE dt = DATE '{{ verify_probe.dt }}'
+              AND host = '{{ verify_probe.host | replace("'", "''") }}'
+              AND session_id = '{{ verify_probe.session | replace("'", "''") }}';
+      register: verify_probe_alert_join
+      changed_when: false
+      failed_when: false
+
+- name: Require alert_flow_sessions to join alerts for the probe session
+      vars:
+        verify_probe_alerts: "{{ verify_probe_alert_join.stdout | default('[{}]', true) | from_json | first }}"
+      ansible.builtin.assert:
+        that:
+          - verify_probe_alert_join.rc == 0
+          - verify_probe_alerts.alerts | default(0) | int > 0
+          - verify_probe_alerts.verification | default(false) | bool
+        fail_msg: >-
+          alert_flow_sessions returned no matching alerts for Cowrie session {{ verify_probe.session }}
+          on {{ verify_probe.host }}, dt={{ verify_probe.dt }}. Result: {{ verify_probe_alerts }}.
+          rc={{ verify_probe_alert_join.rc | default('none') }} stdout={{ verify_probe_alert_join.stdout | default('') }}
+          stderr={{ verify_probe_alert_join.stderr | default('') }}
+        success_msg: >-
+          alert_flow_sessions joined {{ verify_probe_alerts.alerts }} alert(s) on flow_id
+          {{ verify_probe_alerts.flow_id }} to Cowrie session {{ verify_probe.session }}.
+
     - name: Count the closed Cowrie sessions that have a duration
       ansible.builtin.command:
         argv:

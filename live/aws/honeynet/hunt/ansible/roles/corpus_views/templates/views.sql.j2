@@ -318,6 +318,49 @@ JOIN honeypot_sessions AS session
     AND session.session_start BETWEEN flow.flow_start - INTERVAL 5 SECOND AND flow.flow_end + INTERVAL 5 SECOND;
 
 
+-- Join Suricata alerts to Honeypot flow sessions on flow_id within the same
+-- partition (dt, host). A LEFT JOIN preserves alerts that never reached a
+-- Honeypot session or had no matching flow session.
+CREATE VIEW alert_flow_sessions AS
+SELECT
+    alert.event_time AS alert_time,
+    alert.flow_id,
+    alert.community_id,
+    alert.src_ip,
+    alert.src_port,
+    alert.dest_ip,
+    alert.dest_port,
+    alert.proto,
+    alert.app_proto,
+    alert.signature_id,
+    alert.signature_rev,
+    alert.signature,
+    alert.category,
+    alert.severity,
+    alert.action,
+    alert.object_key AS alert_object_key,
+    fs.source AS honeypot_source,
+    fs.session_id,
+    fs.protocol AS honeypot_protocol,
+    fs.honeypot_ip,
+    fs.honeypot_port,
+    fs.flow_start,
+    fs.flow_end,
+    fs.session_start,
+    fs.session_end,
+    fs.session_records,
+    fs.flow_object_key,
+    fs.host AS session_host,
+    alert.host,
+    alert.dt,
+    alert.verification OR coalesce(fs.verification, false) AS verification
+FROM suricata_alerts AS alert
+LEFT JOIN flow_sessions AS fs
+    ON fs.dt = alert.dt
+    AND fs.host = alert.host
+    AND fs.flow_id = alert.flow_id;
+
+
 -- Collection time differs between periods, because the Operator decides when the
 -- Honeynet runs. A Hunt that compares counts across periods divides by the
 -- collection time of each partition in this view (ADR-0022).

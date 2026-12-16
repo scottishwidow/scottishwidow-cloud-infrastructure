@@ -56,6 +56,7 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | `opencanary_records`, `opencanary_events` | OpenCanary records |
 | `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary |
 | `flow_sessions` | Suricata flows joined to Honeypot sessions |
+| `alert_flow_sessions` | Suricata alerts joined to Honeypot flow sessions on `flow_id` |
 | `corpus_coverage` | One row for each `source`, `host` and `dt`, with the first and last event time and the record count |
 | `address_registry` | The IPv4 ranges of the pinned Registry Release, with `asn`, `as_organisation` and `country_code` |
 | `honeypot_sessions_enriched`, `suricata_alerts_enriched` | The base view, and the `asn`, `as_organisation` and `country_code` of `src_ip` |
