@@ -6,6 +6,7 @@ Each environment has one Atmos stack. The stack documentation tells how to provi
 
 | Environment | Path | Stack | Documentation |
 | --- | --- | --- | --- |
+| Organization | `live/aws/organization` | `aws-organization` | [Organization](./live/aws/organization/README.md) |
 | Management | `live/aws/management` | `aws-management` | [Management](./live/aws/management/README.md) |
 | Honeynet | `live/hetzner/honeynet`, `live/aws/honeynet` | `honeynet` | [Honeynet](./live/hetzner/honeynet/README.md) |
 
@@ -26,6 +27,7 @@ The Terraform roots keep their state in S3 buckets in `eu-central-1`:
 
 | Roots | State bucket |
 | --- | --- |
+| `live/aws/organization` | `tf-state-scottishwidow-management`, key `organization/terraform.tfstate` |
 | `live/aws/management/*` | `tf-state-scottishwidow-management`, keys under `mgmt/` |
 | `live/hetzner/honeynet/*`, `live/aws/honeynet/*` | `tf-state-scottishwidow-hetzner`, keys under `honeynet/` |
 
