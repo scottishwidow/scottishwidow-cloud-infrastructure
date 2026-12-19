@@ -293,6 +293,7 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - The Log Volume has delete protection. To destroy the Sensor and keep the logs, run `atmos terraform state rm hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this` before the `destroy` workflow. Before the next `apply`, import it again with `atmos terraform import hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this <volume_id>`.
 - To delete the Log Volume, set `delete_protection = false` on the `sensor_log_volume` module, apply `sensor`, then run the `destroy` workflow.
 - Every banner and identity comes from `honeypot_persona` in `ansible/playbooks/group_vars/all.yml`. Do not set a banner in a role.
+- The Sinkhole response body comes from `sinkhole_response_body` in `ansible/vars/sinkhole.yml`. The Hunt also reads this file. See the `sinkholed` rule in the [Hunt README](../../aws/honeynet/hunt/README.md#rules).
 
 ## Decisions
 
