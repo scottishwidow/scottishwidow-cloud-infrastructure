@@ -25,7 +25,7 @@ and the repository has 65 open issues. Two risks follow:
 
 A replacement must be maintained, must have an image on a registry that the
 allowlist proxy already permits, and must not write the host packet filter,
-because ADR-0010 gives user data that job.
+because ADR-0028 gives user data that job.
 
 Four candidates were examined:
 
@@ -67,7 +67,7 @@ image on an allowlisted registry, emulates four of the five protocols, and
 removes a memory-unsafe shellcode emulator from a contained host.
 
 Glutton is not chosen, although it has the best protocol coverage, because a
-container that writes the Honeypot packet filter contradicts ADR-0010 and fights
+container that writes the Honeypot packet filter contradicts ADR-0028 and fights
 the forward rules in the Honeypot user data.
 
 Real Samba is not installed for port 445. It would put a real file-sharing

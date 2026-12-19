@@ -50,7 +50,7 @@ images.
 
 Rootful Docker is not used. It writes iptables rules and sets the iptables
 `FORWARD` policy to `drop`, which can drop the forwarded honeypot flows. The
-Sensor's `flush ruleset` also removes its rules. This contradicts ADR-0010.
+Sensor's `flush ruleset` also removes its rules. This contradicts ADR-0028.
 Rootless Podman writes no packet filter rules.
 
 Host packages without containers are not used, because they give the Sinkhole no

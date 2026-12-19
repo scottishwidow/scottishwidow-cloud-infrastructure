@@ -12,7 +12,7 @@ Suricata on the Sensor has two modes. In IDS mode it reads a copy of the
 traffic with af-packet and cannot block. In IPS mode it reads NFQUEUE 0 and
 gives a verdict on each packet. One Ansible variable changes the mode.
 
-ADR-0010 says that user data owns sysctl and the complete, static nftables rule
+ADR-0028 says that user data owns sysctl and the complete, static nftables rule
 set, and that Ansible never writes them. If the IPS mode needs a different
 forward rule, Ansible must write nftables, or each mode change must replace the
 Sensor.

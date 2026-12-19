@@ -166,7 +166,7 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 
 ## Provisioning
 
-Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet keeps its state in the bucket that `live/hetzner/ovpn/bootstrap` creates.
+Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet keeps its state in the bucket that `live/hetzner/bootstrap` creates.
 
 1. Create a key pair for the Honeynet only, at `~/.ssh/honeynet`. Do not use a key that is trusted elsewhere.
 2. Set `admin_cidrs` in `sensor/terraform.tfvars`. This file is not in Git.

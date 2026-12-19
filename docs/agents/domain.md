@@ -22,7 +22,6 @@ This is a multi-context repo (monorepo). `CONTEXT-MAP.md` at the root points to 
     │   ├── management/CONTEXT.md      ← Management domain language
     │   └── honeynet/                  ← Honeynet AWS roots (no CONTEXT.md)
     └── hetzner/
-        ├── ovpn/CONTEXT.md            ← OVPN domain language
         └── honeynet/CONTEXT.md        ← Honeynet domain language
 ```
 

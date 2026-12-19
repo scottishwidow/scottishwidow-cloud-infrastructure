@@ -51,10 +51,6 @@ repos:
         entry: sh -c 'config="$PWD/.ansible-lint" && cd live/hetzner/honeynet/ansible && ansible-lint --project-dir . --config-file "$config"'
         files: ^live/hetzner/honeynet/ansible/
       - id: ansible-lint
-        name: ansible-lint (hetzner-ovpn)
-        entry: sh -c 'config="$PWD/.ansible-lint" && cd live/hetzner/ovpn/ansible && ansible-lint --project-dir . --config-file "$config"'
-        files: ^live/hetzner/ovpn/ansible/
-      - id: ansible-lint
         name: ansible-lint (aws-honeynet-hunt)
         entry: sh -c 'config="$PWD/.ansible-lint" && cd live/aws/honeynet/hunt/ansible && ansible-lint --project-dir . --config-file "$config"'
         files: ^live/aws/honeynet/hunt/ansible/

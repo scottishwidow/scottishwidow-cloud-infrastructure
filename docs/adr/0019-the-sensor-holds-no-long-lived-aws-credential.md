@@ -22,10 +22,9 @@ is an external, self-signed CA. The Operator generates the CA private key on the
 workstation, and it stays there. The Sensor holds only its own certificate and
 private key. Ansible places them, owned by root and not readable by all.
 
-The PKI is new each time the Honeynet is provisioned. ADR-0012 does the same for
-the OpenVPN PKI. The trust anchor certificate is therefore an input to the
-`corpus` root that changes each cycle. The `corpus` root is applied each
-provisioning, although it is never destroyed.
+The PKI is new each time the Honeynet is provisioned. The trust anchor
+certificate is therefore an input to the `corpus` root that changes each cycle.
+The `corpus` root is applied each provisioning, although it is never destroyed.
 
 The role permits `s3:PutObject` and `s3:AbortMultipartUpload` on the Corpus prefix.
 It permits nothing else. The Vector S3 sink healthcheck is disabled, because that
@@ -49,7 +48,7 @@ public IPv4. There is no CRL. To revoke, disable the Roles Anywhere profile.
   asserts the validity that is left.
 - The CA generation step must come before the `corpus` apply in each provisioning.
 - If the Sensor public IPv4 changes, shipping stops. The address is a primary IP in
-  the `bootstrap` root with `delete_protection = true`, following ADR-0009.
+  the `bootstrap` root with `delete_protection = true`, following ADR-0029.
 
 ## Amendment, 2026-11-13
 
