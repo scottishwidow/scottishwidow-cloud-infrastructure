@@ -45,6 +45,7 @@
     verify_canary_alert_content: HONEYNET-CANARY-ALERT-4b1e9c
     verify_download: "{{ verify_sinkhole_download.stdout | default('[{}]', true) | from_json | first }}"
     verify_download_technique: "{{ verify_download_techniques.stdout | default('[{}]', true) | from_json | first }}"
+    verify_download_counts: "{{ verify_download_session.stdout | default('[{}]', true) | from_json | first }}"
     # Suricata logs a flow only after the flow times out, and Vector then batches it.
     verify_flow_delivery_retries: 60
     verify_flow_delivery_delay: 10
@@ -475,6 +476,44 @@
         success_msg: >-
           session_techniques gives T1105 with evidence {{ verify_download_technique.evidence }} for Cowrie session
           {{ verify_download.session }} and marks it as verification traffic.
+
+    - name: Read the download counts of the verification download session
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                count(*) AS sessions,
+                any_value(download_events) AS download_events,
+                any_value(sinkholed_downloads) AS sinkholed_downloads
+            FROM honeypot_sessions
+            WHERE dt = DATE '{{ verify_download.dt }}'
+              AND host = '{{ verify_download.host | replace("'", "''") }}'
+              AND session_id = '{{ verify_download.session | replace("'", "''") }}';
+      register: verify_download_session
+      changed_when: false
+      failed_when: false
+
+    - name: Require honeypot_sessions to count one sinkholed download in the verification download session
+      ansible.builtin.assert:
+        that:
+          - verify_download_session.rc == 0
+          - verify_download_counts.sessions | default(0) | int == 1
+          - verify_download_counts.download_events | default(0, true) | int == 1
+          - verify_download_counts.sinkholed_downloads | default(0, true) | int == 1
+        fail_msg: >-
+          honeypot_sessions does not give download_events = 1 and sinkholed_downloads = 1 for Cowrie session
+          {{ verify_download.session }} on {{ verify_download.host }}, dt={{ verify_download.dt }}.
+          Result: {{ verify_download_counts }}.
+          rc={{ verify_download_session.rc | default('none') }} stdout={{ verify_download_session.stdout | default('') }}
+          stderr={{ verify_download_session.stderr | default('') }}
+        success_msg: >-
+          honeypot_sessions counts {{ verify_download_counts.download_events }} download event(s) and
+          {{ verify_download_counts.sinkholed_downloads }} sinkholed download(s) in Cowrie session
+          {{ verify_download.session }}.
 
     - name: Count the closed Cowrie sessions that have a duration
       ansible.builtin.command:
