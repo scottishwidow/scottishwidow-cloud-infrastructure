@@ -10,7 +10,7 @@ The environment has one root, this directory. It keeps its state in `tf-state-sc
 | --- | --- | --- | --- |
 | `organization/` | `aws/organization` | `organization/terraform.tfstate` | The organization, its policy types, its trusted services and its Member accounts |
 
-The root uses the [`organization` module](../../../modules/organization/). The Management account is not in the `accounts` map. The `management_account_id` output gives its ID.
+The root uses the [`organization` module](../../../modules/organization/). The `management_account_id` output gives the ID of the Management account.
 
 | Output | Value |
 | --- | --- |
@@ -65,13 +65,27 @@ There is no Teardown. The root is a Durable root. The organization and each Memb
 
 ## Operation
 
-To add a Member account, add an entry to the `accounts` map in `main.tf`. Put its root user email in `secret.auto.tfvars`. Then plan and apply.
+To add a Member account, add an entry to the `accounts` map in `main.tf`. The map key is the account name. Put its root user email in `secret.auto.tfvars`. Then plan and apply.
+
+A plan that replaces an account fails on `prevent_destroy`. A changed map key or a wrong email in `secret.auto.tfvars` causes this. Make the key and the email match the live account.
+
+To stop managing a Member account and keep it in the organization, do these steps from the repository root:
+
+1. Remove the entry of the account from the `accounts` map.
+2. Remove the account from the state:
+
+   ```sh
+   atmos terraform state rm aws/organization -s aws-organization \
+     'module.organization.aws_organizations_account.this["<key>"]'
+   ```
+
+3. Plan, and make sure that the plan has no change.
 
 ## Rules
 
 - Do not put the Management account in the `accounts` map.
 - Do not put workloads in the Management account.
-- AWS does not return `role_name` or `iam_user_access_to_billing` of an account. A change to either attribute replaces the account, so the module ignores changes to them.
+- The module ignores changes to `role_name` and `iam_user_access_to_billing`. The comment in [`main.tf` of the module](../../../modules/organization/main.tf) gives the reason.
 - IAM Identity Center is not in this root.
 
 ## Decisions

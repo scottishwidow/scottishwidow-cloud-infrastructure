@@ -4,7 +4,7 @@ output "organization_id" {
 }
 
 output "management_account_id" {
-  description = "ID of the management account"
+  description = "ID of the Management account"
   value       = module.organization.management_account_id
 }
 
@@ -14,6 +14,6 @@ output "root_id" {
 }
 
 output "account_ids" {
-  description = "IDs of the member accounts"
+  description = "IDs of the Member accounts"
   value       = module.organization.account_ids
 }

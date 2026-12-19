@@ -32,9 +32,10 @@
   under their own keys in the Hetzner state bucket, which `live/hetzner/bootstrap`
   creates. The bucket must exist first. The state bucket and the Corpus are the only
   shared resources, and both live in the Management account.
-- **Organization → every AWS context (accounts)**: the organization owns the AWS accounts
-  that the other AWS roots run in. Its service control policies and resource control
-  policies apply to every Member account. They do not apply to the Management account.
+- **Organization → every AWS context (accounts)**: the other AWS roots run in the
+  Management account, which owns the organization. The organization enables the service
+  control policy and resource control policy types, and attaches no policy. A policy of
+  either type can apply to a Member account, but never to the Management account.
   See [ADR-0031](./docs/adr/0031-the-estate-is-an-aws-organization-and-workloads-leave-the-management-account.md).
 - **Scan → every context (code only)**: Trivy reads every `.tf` file in the repo,
   but it provisions nothing and holds no AWS credentials — it reads *code*, never
@@ -45,7 +46,7 @@
 These terms apply to every context.
 
 **Management account**:
-The AWS account that owns the AWS Organization. It holds the organization and the Terraform state buckets. Workloads do not belong in it.
+The AWS account that owns the AWS Organization. It holds the organization and the Terraform state buckets. Workloads do not belong in it. It is not the `management` environment, which is the Nextcloud environment.
 *Avoid*: Shared account, master account, payer account, main account
 
 **Member account**:

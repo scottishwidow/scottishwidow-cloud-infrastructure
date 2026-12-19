@@ -26,7 +26,10 @@ telemetry.
 ## Decision
 
 The estate is an AWS Organization. The `organization` root in
-`live/aws/organization/` holds it as code.
+`live/aws/organization/` holds it as code, through the custom `organization`
+module in `modules/organization/`. terraform-aws-modules has no module for AWS
+Organizations. The community modules are unmaintained, or each manages only one
+account.
 
 The Management account holds the organization and the Terraform state buckets.
 Workloads do not belong in it. The workloads of every environment move to the

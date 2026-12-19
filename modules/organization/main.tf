@@ -1,5 +1,5 @@
 resource "aws_organizations_organization" "this" {
-  feature_set                   = var.feature_set
+  feature_set                   = "ALL"
   aws_service_access_principals = var.aws_service_access_principals
   enabled_policy_types          = var.enabled_policy_types
 
@@ -11,9 +11,9 @@ resource "aws_organizations_organization" "this" {
 resource "aws_organizations_account" "this" {
   for_each = var.accounts
 
-  name      = each.value.name
+  name      = each.key
   email     = each.value.email
-  parent_id = coalesce(each.value.parent_id, aws_organizations_organization.this.roots[0].id)
+  parent_id = aws_organizations_organization.this.roots[0].id
   tags      = each.value.tags
 
   close_on_deletion = false

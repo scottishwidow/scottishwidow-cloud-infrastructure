@@ -5,6 +5,6 @@ variable "aws_region" {
 }
 
 variable "development_account_email" {
-  description = "Root user email of the development account. Set in secret.auto.tfvars."
+  description = "Root user email of the Development account. Set in secret.auto.tfvars."
   type        = string
 }
