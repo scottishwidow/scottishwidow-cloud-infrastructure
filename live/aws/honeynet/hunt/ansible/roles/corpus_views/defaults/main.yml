@@ -19,6 +19,15 @@ corpus_views_names:
   - suricata_alerts_enriched
   - verification_markers
   - hunt_rule_hits
+  - session_techniques
+
+# The thresholds of the T1110 rows in session_techniques. Each threshold applies to one
+# source address in one dt.
+corpus_views_brute_force_min_failures: 10
+corpus_views_brute_force_min_passwords: 5
+corpus_views_spray_min_usernames: 5
+# The ATT&CK release that the technique names in session_techniques come from.
+corpus_views_attack_version: v18
 
 # The SID range of the Suricata rules from a Hunt. These values must match the
 # Honeynet group_vars/all.yml.
