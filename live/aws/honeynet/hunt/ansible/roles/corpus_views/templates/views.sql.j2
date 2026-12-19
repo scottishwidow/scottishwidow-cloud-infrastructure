@@ -127,6 +127,8 @@ SELECT
     record->>'$.alert.category' AS category,
     TRY_CAST(record->>'$.alert.severity' AS INTEGER) AS severity,
     record->>'$.alert.action' AS action,
+    -- ET Open writes mitre_technique_id as a JSON array of strings.
+    TRY_CAST(record->'$.alert.metadata.mitre_technique_id' AS VARCHAR[]) AS mitre_technique_ids,
     record,
     host,
     dt,
@@ -203,6 +205,134 @@ SELECT
     object_key
 FROM cowrie_records
 ) AS event;
+
+-- One row for each MITRE ATT&CK technique that Cowrie Session Evidence suggests, for each
+-- source, host, dt, session and source address. `evidence` tells how the row matched:
+--   * `pattern`: a pattern in technique_patterns matched the input of a command.
+--   * `event`: the Cowrie event type is the evidence.
+--   * `threshold`: the failed logins of one source address in one dt reached a threshold.
+-- Cowrie writes each failed login in its own session, so a threshold row applies to an
+-- address and its session_id is NULL. When one session matches a technique by pattern
+-- and by event, `evidence` is `event`.
+CREATE VIEW session_techniques AS
+WITH technique_patterns (pattern, technique_id, technique_name) AS (
+    VALUES
+        ('\buname\b|/proc/cpuinfo|\blscpu\b|\bnproc\b',
+            'T1082', 'System Information Discovery'),
+        -- The Mirai-type writable directory probe, for example >/var/run/.x&&cd /var/run;>/mnt/.x&&cd /mnt
+        ('(>\s*/([\w.-]+/)*\.[\w.-]+\s*&&\s*cd\s+/[\w./-]*\s*;?\s*){2,}',
+            'T1083', 'File and Directory Discovery'),
+        -- The tool must have a URL, host name or IPv4 address argument. A bare `busybox wget;`
+        -- only tests if the tool exists.
+        ('\b(wget|curl|tftp)\b[^;&|\n]*?\s[''"]?([a-z]+://|\d{1,3}(\.\d{1,3}){3}\b|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b)',
+            'T1105', 'Ingress Tool Transfer'),
+        ('\bchmod\s+(-[A-Za-z]+\s+)*([ugoa]*\+[rwXst]*x|[0-7]{3,4}\b)',
+            'T1222.002', 'Linux and Mac File and Directory Permissions Modification'),
+        ('\bcrontab\b',
+            'T1053.003', 'Cron'),
+        ('(>|\btee\s+(-a\s+)?)\s*[''"]?[^\s;&|''"]*\.ssh/authorized_keys',
+            'T1098.004', 'SSH Authorized Keys')
+),
+session_matches AS (
+    SELECT
+        event.host,
+        event.dt,
+        event.session AS session_id,
+        event.src_ip,
+        technique.technique_id,
+        technique.technique_name,
+        'pattern' AS evidence,
+        event.event_time,
+        event.verification
+    FROM cowrie_events AS event
+    JOIN technique_patterns AS technique
+        ON regexp_matches(event.input, technique.pattern)
+    WHERE event.event_id = 'cowrie.command.input'
+    UNION ALL
+    -- A failed download is still an attempt at the technique.
+    SELECT
+        host,
+        dt,
+        session AS session_id,
+        src_ip,
+        'T1105' AS technique_id,
+        'Ingress Tool Transfer' AS technique_name,
+        'event' AS evidence,
+        event_time,
+        verification
+    FROM cowrie_events
+    WHERE event_id IN ('cowrie.session.file_download', 'cowrie.session.file_download.failed')
+),
+failed_logins AS (
+    SELECT host, dt, src_ip, username, password, event_time, verification
+    FROM cowrie_events
+    WHERE event_id = 'cowrie.login.failed'
+),
+sprayed_passwords AS (
+    SELECT
+        host,
+        dt,
+        src_ip,
+        count(*) AS matched_events,
+        min(event_time) AS first_seen,
+        max(event_time) AS last_seen,
+        bool_or(verification) AS verification
+    FROM failed_logins
+    GROUP BY host, dt, src_ip, password
+    HAVING count(DISTINCT username) >= {{ corpus_views_spray_min_usernames }}
+)
+SELECT
+    'cowrie' AS source,
+    host,
+    dt,
+    session_id,
+    src_ip,
+    technique_id,
+    technique_name,
+    CASE WHEN bool_or(evidence = 'event') THEN 'event' ELSE 'pattern' END AS evidence,
+    count(*) AS matched_events,
+    min(event_time) AS first_seen,
+    max(event_time) AS last_seen,
+    bool_or(verification) AS verification
+FROM session_matches
+GROUP BY host, dt, session_id, src_ip, technique_id, technique_name
+UNION ALL
+SELECT
+    'cowrie' AS source,
+    host,
+    dt,
+    NULL AS session_id,
+    src_ip,
+    'T1110.001' AS technique_id,
+    'Password Guessing' AS technique_name,
+    'threshold' AS evidence,
+    count(*) AS matched_events,
+    min(event_time) AS first_seen,
+    max(event_time) AS last_seen,
+    bool_or(verification) AS verification
+FROM failed_logins
+GROUP BY host, dt, src_ip
+HAVING count(*) >= {{ corpus_views_brute_force_min_failures }}
+    AND count(DISTINCT password) >= {{ corpus_views_brute_force_min_passwords }}
+UNION ALL
+SELECT
+    'cowrie' AS source,
+    host,
+    dt,
+    NULL AS session_id,
+    src_ip,
+    'T1110.003' AS technique_id,
+    'Password Spraying' AS technique_name,
+    'threshold' AS evidence,
+    CAST(sum(matched_events) AS BIGINT) AS matched_events,
+    min(first_seen) AS first_seen,
+    max(last_seen) AS last_seen,
+    bool_or(verification) AS verification
+FROM sprayed_passwords
+GROUP BY host, dt, src_ip;
+
+COMMENT ON VIEW session_techniques IS
+    'A match is a hint that a session used a technique, not proof. The technique names come from MITRE ATT&CK Enterprise {{ corpus_views_attack_version }}.';
 
 CREATE VIEW opencanary_records AS
 SELECT

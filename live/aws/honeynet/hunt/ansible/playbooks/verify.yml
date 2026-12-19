@@ -37,6 +37,8 @@
       - opencanary
     verify_probe: "{{ verify_probe_session.stdout | default('[{}]', true) | from_json | first }}"
     verify_probe_flow: "{{ verify_probe_join.stdout | default('[{}]', true) | from_json | first }}"
+    verify_download: "{{ verify_sinkhole_download.stdout | default('[{}]', true) | from_json | first }}"
+    verify_download_technique: "{{ verify_download_techniques.stdout | default('[{}]', true) | from_json | first }}"
     # Suricata logs a flow only after the flow times out, and Vector then batches it.
     verify_flow_delivery_retries: 60
     verify_flow_delivery_delay: 10
@@ -313,8 +315,6 @@
       failed_when: false
 
     - name: Require the Sinkhole to have answered the verification download
-      vars:
-        verify_download: "{{ verify_sinkhole_download.stdout | default('[{}]', true) | from_json | first }}"
       ansible.builtin.assert:
         that:
           - verify_sinkhole_download.rc == 0
@@ -331,6 +331,43 @@
         success_msg: >-
           cowrie_events marks the download of {{ verify_download.url }} in Cowrie session
           {{ verify_download.session }} as sinkholed.
+
+    - name: Read the Ingress Tool Transfer technique of the verification download session
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                count(*) AS techniques,
+                bool_and(verification) AS verification,
+                any_value(evidence) AS evidence
+            FROM session_techniques
+            WHERE dt = DATE '{{ verify_download.dt }}'
+              AND host = '{{ verify_download.host | replace("'", "''") }}'
+              AND session_id = '{{ verify_download.session | replace("'", "''") }}'
+              AND technique_id = 'T1105';
+      register: verify_download_techniques
+      changed_when: false
+      failed_when: false
+
+    - name: Require a verification T1105 row for the verification download session
+      ansible.builtin.assert:
+        that:
+          - verify_download_techniques.rc == 0
+          - verify_download_technique.techniques | default(0) | int == 1
+          - verify_download_technique.verification | default(false) | bool
+        fail_msg: >-
+          session_techniques has no T1105 row with verification = true for Cowrie session
+          {{ verify_download.session }} on {{ verify_download.host }}, dt={{ verify_download.dt }}.
+          Result: {{ verify_download_technique }}.
+          rc={{ verify_download_techniques.rc | default('none') }} stdout={{ verify_download_techniques.stdout | default('') }}
+          stderr={{ verify_download_techniques.stderr | default('') }}
+        success_msg: >-
+          session_techniques gives T1105 with evidence {{ verify_download_technique.evidence }} for Cowrie session
+          {{ verify_download.session }} and marks it as verification traffic.
 
     - name: Count the closed Cowrie sessions that have a duration
       ansible.builtin.command:
