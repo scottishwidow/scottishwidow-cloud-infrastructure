@@ -452,6 +452,69 @@ JOIN honeypot_sessions AS session
     AND session.src_port = flow.src_port
     AND session.session_start BETWEEN flow.flow_start - INTERVAL 5 SECOND AND flow.flow_end + INTERVAL 5 SECOND;
 
+-- One row for each row of suricata_alerts. The join contract is host, flow_id and dt:
+-- Suricata writes the flow_id of the flow into each alert and into the flow record, so
+-- the join does not depend on the alert time. A flow_id is unique on one Sensor only.
+--
+-- An alert and its flow record must have the same dt. Then a filter on dt prunes the
+-- Suricata partitions of both. Suricata writes the flow record when the flow ends, so
+-- an alert whose flow ends on the next UTC date gets flow_recorded = false. The session
+-- half has the flow_sessions contract, with the same dt miss.
+--
+-- When the flow is not recorded yet, flow_recorded is false and the flow and session
+-- columns are NULL. When the flow is recorded and no Honeypot session matches it,
+-- flow_recorded is true and the session columns are NULL.
+CREATE VIEW alert_sessions AS
+SELECT
+    alert.event_time,
+    alert.flow_id,
+    alert.src_ip,
+    alert.src_port,
+    alert.dest_ip,
+    alert.dest_port,
+    alert.proto,
+    alert.signature_id,
+    alert.signature_rev,
+    alert.signature,
+    alert.category,
+    alert.severity,
+    alert.action,
+    flow.flow_id IS NOT NULL AS flow_recorded,
+    flow.flow_start,
+    flow.flow_end,
+    session.source,
+    session.session_id,
+    session.protocol,
+    session.honeypot_ip,
+    session.honeypot_port,
+    session.session_start,
+    session.session_end,
+    alert.host,
+    alert.dt,
+    alert.object_key,
+    alert.verification
+        OR coalesce(flow.verification, false)
+        OR coalesce(session.verification, false) AS verification
+FROM suricata_alerts AS alert
+LEFT JOIN suricata_flows AS flow
+    ON flow.host = alert.host
+    AND flow.dt = alert.dt
+    AND flow.flow_id = alert.flow_id
+-- The session join uses the alert keys, which equal the flow keys. A filter on dt does
+-- not reach flow_sessions through the flow keys, because flow is the nullable side.
+LEFT JOIN flow_sessions AS session
+    ON session.sensor_host = alert.host
+    AND session.dt = alert.dt
+    AND session.flow_id = alert.flow_id
+    AND session.flow_object_key = flow.object_key
+-- A delivered record can repeat, and a Sensor can reuse a flow_id. Keep one flow and
+-- session for each alert. dt is a partition key of the window, so a filter on dt
+-- still prunes the partitions.
+QUALIFY row_number() OVER (
+    PARTITION BY alert.host, alert.dt, alert.object_key, alert.event_time, alert.flow_id, alert.signature_id
+    ORDER BY flow.flow_start, session.session_start
+) = 1;
+
 
 -- Collection time differs between periods, because the Operator decides when the
 -- Honeynet runs. A Hunt that compares counts across periods divides by the
