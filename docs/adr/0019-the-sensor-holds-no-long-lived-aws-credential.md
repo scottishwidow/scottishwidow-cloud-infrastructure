@@ -22,9 +22,9 @@ is an external, self-signed CA. The Operator generates the CA private key on the
 workstation, and it stays there. The Sensor holds only its own certificate and
 private key. Ansible places them, owned by root and not readable by all.
 
-The PKI is new each time the Honeynet is provisioned. The trust anchor certificate is therefore an input to the
-`corpus` root that changes each cycle. The `corpus` root is applied each
-provisioning, although it is never destroyed.
+The PKI is new each time the Honeynet is provisioned. The trust anchor
+certificate is therefore an input to the `corpus` root that changes each cycle.
+The `corpus` root is applied each provisioning, although it is never destroyed.
 
 The role permits `s3:PutObject` and `s3:AbortMultipartUpload` on the Corpus prefix.
 It permits nothing else. The Vector S3 sink healthcheck is disabled, because that
