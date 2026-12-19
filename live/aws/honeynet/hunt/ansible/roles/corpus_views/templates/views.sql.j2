@@ -380,6 +380,15 @@ SELECT
     max(event_time) AS session_end,
     count(*) AS records,
     count(*) FILTER (WHERE event_id = 'cowrie.command.input') AS input_events,
+    -- Cowrie writes a download event only when it starts the fetch. A client that closes
+    -- the session first leaves a fetch command with no download event.
+    count(*) FILTER (
+        WHERE event_id IN ('cowrie.session.file_download', 'cowrie.session.file_download.failed')
+    ) AS download_events,
+    count(*) FILTER (
+        WHERE event_id IN ('cowrie.session.file_download', 'cowrie.session.file_download.failed')
+            AND sinkholed
+    ) AS sinkholed_downloads,
     host,
     dt,
     bool_or(verification) AS verification
@@ -399,6 +408,8 @@ SELECT
     max(event_time) AS session_end,
     count(*) AS records,
     CAST(NULL AS BIGINT) AS input_events,
+    CAST(NULL AS BIGINT) AS download_events,
+    CAST(NULL AS BIGINT) AS sinkholed_downloads,
     host,
     dt,
     bool_or(verification) AS verification
@@ -442,6 +453,8 @@ SELECT
     session.session_end,
     session.records AS session_records,
     session.input_events,
+    session.download_events,
+    session.sinkholed_downloads,
     session.host,
     flow.dt,
     flow.verification OR session.verification AS verification
