@@ -4,22 +4,12 @@
 
 - [Management](./live/aws/management/CONTEXT.md) — the `management` AWS environment:
   the Nextcloud instance, its Terraform, and the Ansible that configures it.
-- [OVPN](./live/hetzner/ovpn/CONTEXT.md) — the `ovpn` Hetzner Cloud environment:
-  the Gateway and the Private Hosts behind it.
 - [Honeynet](./live/hetzner/honeynet/CONTEXT.md) — the `honeynet` environment: Honeypots
   that attract attacks for Suricata to inspect, and the Corpus and Hunt Host that hunt the
   telemetry they produce. The environment spans two directories: `live/hetzner/honeynet/`
   holds the Hetzner roots and the `CONTEXT.md`, and `live/aws/honeynet/` holds the AWS roots.
   `live/aws/honeynet/` is a logical environment inside the shared AWS account. There is no
   `honeynet` AWS account. See [ADR-0018](./docs/adr/0018-the-corpus-is-an-s3-bucket-in-the-shared-aws-account.md).
-- **IaC security triage — archived.** The pipeline that scanned the Terraform for
-  misconfigurations, assigned each finding a verdict with a rationale, and proposed
-  a patch where a human asked for one. It was a proof of concept, it worked, and its
-  code, workflows and design are held at the tag `poc/iac-security-triage` rather
-  than on `main`. Trivy still scans and still raises alerts; nothing triages them.
-  [ADR-0008](./docs/adr/0008-this-repository-is-not-a-memory-bank.md) fixes the
-  inputs of the triage agents: the Terraform code and the findings, and no ADRs or
-  design docs.
 
 ## Relationships
 
@@ -34,14 +24,13 @@
 - **Hunt Host → Corpus (read only)**: the Hunt Host reads the Corpus through its instance
   profile. No reader credential exists. It has its own VPC and shares no network with
   Nextcloud, because it parses content an attacker controls.
-- **Honeynet → OVPN (state only)**: the Honeynet keeps its state files under
-  their own keys in the Hetzner state bucket, which the OVPN bootstrap creates.
-  The OVPN bootstrap must exist first. The state bucket and the Corpus are the only
+- **Honeynet → Hetzner bootstrap (state only)**: the Honeynet keeps its state files
+  under their own keys in the Hetzner state bucket, which `live/hetzner/bootstrap`
+  creates. The bucket must exist first. The state bucket and the Corpus are the only
   shared resources, and both live in the one AWS account.
 - **Scan → every context (code only)**: Trivy reads every `.tf` file in the repo,
   but it provisions nothing and holds no AWS credentials — it reads *code*, never
-  live infrastructure. Its findings reach code scanning as alerts and stop there
-  while triage is archived.
+  live infrastructure. Its findings reach code scanning as alerts.
 
 ## Shared language
 

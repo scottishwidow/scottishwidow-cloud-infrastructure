@@ -7,7 +7,6 @@ Each environment has one Atmos stack. The stack documentation tells how to provi
 | Environment | Path | Stack | Documentation |
 | --- | --- | --- | --- |
 | Management | `live/aws/management` | `aws-management` | [Management](./live/aws/management/README.md) |
-| OVPN | `live/hetzner/ovpn` | `hetzner-ovpn` | [OVPN](./live/hetzner/ovpn/README.md) |
 | Honeynet | `live/hetzner/honeynet`, `live/aws/honeynet` | `honeynet` | [Honeynet](./live/hetzner/honeynet/README.md) |
 
 For the terms and the relations between the environments, see [CONTEXT-MAP.md](./CONTEXT-MAP.md).
@@ -28,7 +27,6 @@ The Terraform roots keep their state in S3 buckets in `eu-central-1`:
 | Roots | State bucket |
 | --- | --- |
 | `live/aws/management/*` | `tf-state-scottishwidow-management`, keys under `mgmt/` |
-| `live/hetzner/ovpn/*` | `tf-state-scottishwidow-hetzner`, keys under `ovpn/` |
 | `live/hetzner/honeynet/*`, `live/aws/honeynet/*` | `tf-state-scottishwidow-hetzner`, keys under `honeynet/` |
 
 The Hetzner `bootstrap` roots keep their state locally.
@@ -41,14 +39,13 @@ export AWS_PROFILE=<profile>
 
 ### Hetzner Cloud tokens
 
-Each Hetzner environment has its own Hetzner Cloud project and API token with Read & Write permission:
+The Honeynet has its own Hetzner Cloud project and API token with Read & Write permission:
 
 ```sh
-export OVPN_HCLOUD_TOKEN=<token>
 export HONEYNET_HCLOUD_TOKEN=<token>
 ```
 
-Each stack gives its own token to Terraform as `HCLOUD_TOKEN`, in the `env:` section of the stack file. Atmos ignores an `HCLOUD_TOKEN` that the shell already exports. The two tokens never cross, because the two Hetzner projects share nothing.
+The `honeynet` stack gives the token to Terraform as `HCLOUD_TOKEN`, in the `env:` section of the stack file. Atmos ignores an `HCLOUD_TOKEN` that the shell already exports.
 
 ### Bootstrap a new state bucket
 
@@ -80,11 +77,11 @@ Do not do these steps when the bucket exists. Use `terraform init` and `terrafor
 
 ### Hetzner bootstrap
 
-`live/hetzner/ovpn/bootstrap` creates the Hetzner state bucket, which both Hetzner environments share, and the OVPN admin SSH key. It keeps its state locally. Set `ssh_key_name` and `ssh_public_key_path` in `live/hetzner/ovpn/bootstrap/terraform.tfvars`. Git does not keep this file. Apply the root manually before all other Hetzner roots:
+`live/hetzner/bootstrap` creates the Hetzner state bucket. It keeps its state locally. Apply the root manually before all other Hetzner roots:
 
 ```sh
-cd live/hetzner/ovpn/bootstrap
-HCLOUD_TOKEN=$OVPN_HCLOUD_TOKEN terraform apply
+cd live/hetzner/bootstrap
+terraform apply
 ```
 
 ## Atmos
@@ -109,7 +106,7 @@ The documentation of each stack lists its workflows. Obey these rules for all st
 - No workflow turns off delete protection. Turn off the protection and apply that root before a `destroy` workflow. A protected resource stops the destroy at its root.
 - Stack files are the only source of Terraform variable values. Only secrets come from `TF_VAR_*` or the environment.
 
-The state bucket `bootstrap` roots, `live/aws/management/bootstrap` and `live/hetzner/ovpn/bootstrap`, have no stack entry. They create the backend of the other roots. Run them with plain Terraform, as in [Bootstrap a new state bucket](#bootstrap-a-new-state-bucket).
+The state bucket `bootstrap` roots, `live/aws/management/bootstrap` and `live/hetzner/bootstrap`, have no stack entry. They create the backend of the other roots. Run them with plain Terraform, as in [Bootstrap a new state bucket](#bootstrap-a-new-state-bucket).
 
 ## Documentation
 

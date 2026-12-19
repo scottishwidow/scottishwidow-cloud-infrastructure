@@ -22,8 +22,7 @@ is an external, self-signed CA. The Operator generates the CA private key on the
 workstation, and it stays there. The Sensor holds only its own certificate and
 private key. Ansible places them, owned by root and not readable by all.
 
-The PKI is new each time the Honeynet is provisioned. ADR-0012 does the same for
-the OpenVPN PKI. The trust anchor certificate is therefore an input to the
+The PKI is new each time the Honeynet is provisioned. The trust anchor certificate is therefore an input to the
 `corpus` root that changes each cycle. The `corpus` root is applied each
 provisioning, although it is never destroyed.
 
