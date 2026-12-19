@@ -31,4 +31,5 @@ workflows:
           SSM_SCRATCH_BUCKET="$(atmos terraform output aws/management/nextcloud -s aws-management --skip-init -- -raw ssm_scratch_bucket_name)"
           AWS_REGION="$(atmos terraform output aws/management/nextcloud -s aws-management --skip-init -- -raw ssm_scratch_bucket_region)"
           export SSM_SCRATCH_BUCKET AWS_REGION
+          ansible-galaxy collection install -r requirements.yml
           ansible-playbook playbooks/nextcloud-aio.yml

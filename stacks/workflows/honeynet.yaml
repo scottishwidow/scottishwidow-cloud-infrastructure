@@ -136,6 +136,7 @@ workflows:
           CORPUS_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw corpus_bucket_name)"
           ADDRESS_REGISTRY_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw address_registry_bucket_name)"
           export SSM_SCRATCH_BUCKET CORPUS_BUCKET ADDRESS_REGISTRY_BUCKET
+          ansible-galaxy collection install -r requirements.yml
           ansible-playbook playbooks/site.yml
 
   verify-hunt:
@@ -154,6 +155,7 @@ workflows:
           CORPUS_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw corpus_bucket_name)"
           ADDRESS_REGISTRY_BUCKET="$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw address_registry_bucket_name)"
           export SSM_SCRATCH_BUCKET CORPUS_BUCKET ADDRESS_REGISTRY_BUCKET
+          ansible-galaxy collection install -r requirements.yml
           ansible-playbook playbooks/verify.yml
 
   refresh-address-registry:
@@ -178,6 +180,7 @@ workflows:
           set -eu
           ADDRESS_REGISTRY_BUCKET="$(atmos terraform output aws/honeynet/corpus -s honeynet --skip-init -- -raw address_registry_bucket_name)"
           export ADDRESS_REGISTRY_BUCKET
+          ansible-galaxy collection install -r requirements.yml
           ansible-playbook playbooks/refresh_address_registry.yml
 
   destroy-corpus:

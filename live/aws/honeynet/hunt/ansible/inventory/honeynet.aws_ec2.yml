@@ -14,3 +14,6 @@ groups:
 
 hostnames:
   - instance-id
+
+# TODO: remove with amazon.aws 13.0.0, which drops this option and the tags host variable.
+use_deprecated_tags: false
