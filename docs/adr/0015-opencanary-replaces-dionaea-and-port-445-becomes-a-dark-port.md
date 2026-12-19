@@ -4,7 +4,7 @@ Date: 2026-10-12
 
 ## Status
 
-Accepted. [ADR-0025](./0025-every-honeypot-service-claims-one-ubuntu-persona.md) replaces the version banners.
+Accepted. [ADR-0025](./0025-every-honeypot-service-claims-one-ubuntu-persona.md) replaces the version banners. [ADR-0030](./0030-port-445-answers-with-an-opencanary-tcp-banner.md) replaces the Dark Port.
 
 ## Context
 

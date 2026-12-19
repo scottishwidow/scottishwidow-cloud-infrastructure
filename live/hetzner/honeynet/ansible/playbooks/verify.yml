@@ -228,7 +228,7 @@
           Sinkhole ports={{ verify_sinkhole_public.results | map(attribute='msg', default='answered') | list }};
           Sinkhole listeners={{ verify_sinkhole_listeners.stdout_lines }}
 
-- name: Verify OpenCanary and the Dark Port from the workstation
+- name: Verify OpenCanary from the workstation
   hosts: sensors
   gather_facts: false
   become: false
@@ -314,19 +314,23 @@
       changed_when: false
       failed_when: false
 
-    - name: Probe the Dark Port on the Sensor public IPv4
-      ansible.builtin.wait_for:
-        host: "{{ ansible_host }}"
-        port: 445
-        timeout: 10
+    - name: Send an SMB2 Negotiate Request to port 445
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/opencanary_smb_probe.py"
+          - --host
+          - "{{ ansible_host }}"
       delegate_to: localhost
-      register: verify_dark_port
+      register: verify_opencanary_smb
+      changed_when: false
       failed_when: false
 
-    - name: Require OpenCanary on ports 21, 80, 1433 and 3306 and a Dark Port on 445
+    - name: Require OpenCanary on ports 21, 80, 445, 1433 and 3306
       vars:
         verify_mysql_login: "{{ verify_opencanary_mysql.stdout | default('{}', true) | from_json }}"
         verify_mssql_login: "{{ verify_opencanary_mssql.stdout | default('{}', true) | from_json }}"
+        verify_smb_reply: "{{ verify_opencanary_smb.stdout | default('{}', true) | from_json }}"
       ansible.builtin.assert:
         that:
           - "'Timeout' not in verify_opencanary_ftp_banner.msg | default('')"
@@ -337,7 +341,7 @@
           - "'Timeout' not in verify_opencanary_mysql_banner.msg | default('')"
           - verify_mysql_login.error_code | default(0) == 1045
           - verify_mssql_login.error_number | default(0) == 18456
-          - "'Timeout' in verify_dark_port.msg | default('')"
+          - verify_smb_reply.reply | default('') == opencanary_smb_reply
         fail_msg: >-
           port 21 banner={{ verify_opencanary_ftp_banner.msg | default('matched') }};
           port 21 login={{ verify_opencanary_ftp_login.stdout | default('') }};
@@ -345,7 +349,7 @@
           port 3306 banner={{ verify_opencanary_mysql_banner.msg | default('matched') }};
           port 3306 login={{ verify_opencanary_mysql.stderr | default('') | trim }}{{ verify_mysql_login.error_message | default('') }};
           port 1433 login={{ verify_opencanary_mssql.stderr | default('') | trim }}{{ verify_mssql_login.error_message | default('') }};
-          port 445={{ verify_dark_port.msg | default('answered') }}
+          port 445 reply={{ verify_opencanary_smb.stderr | default('') | trim }}{{ verify_smb_reply.reply | default('') }}
 
 - name: Verify every Honeynet host from inside
   hosts: all
@@ -725,7 +729,7 @@
   vars:
     verify_opencanary_log: "{{ opencanary_dir }}/var/opencanary.log"
     verify_workstation_ip: "{{ hostvars['sensor'].verify_workstation_ip }}"
-    verify_opencanary_logtypes: [2000, 3000, 8001, 9001]
+    verify_opencanary_logtypes: [2000, 3000, 8001, 9001, 18001]
 
   tasks:
     - name: Read the records OpenCanary wrote
@@ -1004,13 +1008,16 @@
       failed_when: false
       when: suricata_mode == 'ips'
 
-    - name: Probe the Dark Port again for the EVE check
-      ansible.builtin.wait_for:
-        host: "{{ ansible_host }}"
-        port: 445
-        timeout: 5
+    - name: Send an SMB2 Negotiate Request to port 445 for the EVE check
+      ansible.builtin.command:
+        argv:
+          - python3
+          - "{{ playbook_dir }}/files/opencanary_smb_probe.py"
+          - --host
+          - "{{ ansible_host }}"
       delegate_to: localhost
       become: false
+      changed_when: false
       failed_when: false
 
     - name: Read the EVE events from the workstation since the probes started
@@ -1021,7 +1028,7 @@
           - |
             import json, sys
             log_path, offset, workstation_ip = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-            alerts, dark_port_events = set(), set()
+            alerts, smb_port_events, smb_port_app_protos = set(), set(), set()
             with open(log_path, "rb") as log:
                 log.seek(0, 2)
                 log.seek(offset if log.tell() >= offset else 0)
@@ -1035,8 +1042,14 @@
                     if event.get("event_type") == "alert":
                         alerts.add(f'{event["alert"]["signature_id"]} {event["alert"]["action"]}')
                     if event.get("dest_port") == 445:
-                        dark_port_events.add(event.get("event_type"))
-            print(json.dumps({"alerts": sorted(alerts), "dark_port_events": sorted(dark_port_events)}))
+                        smb_port_events.add(event.get("event_type"))
+                        if event.get("app_proto"):
+                            smb_port_app_protos.add(event["app_proto"])
+            print(json.dumps({
+                "alerts": sorted(alerts),
+                "smb_port_events": sorted(smb_port_events),
+                "smb_port_app_protos": sorted(smb_port_app_protos),
+            }))
           - "{{ verify_eve_log }}"
           - "{{ verify_eve_offset }}"
           - "{{ verify_workstation_ip }}"
@@ -1049,7 +1062,7 @@
         verify_suricata_expected_alerts
         | difference((verify_eve_events.stdout | default('{}', true) | from_json).alerts | default([]))
         == []
-        and (verify_eve_events.stdout | default('{}', true) | from_json).dark_port_events | default([]) | length > 0
+        and 'smb' in (verify_eve_events.stdout | default('{}', true) | from_json).smb_port_app_protos | default([])
       ignore_errors: true
 
     - name: Find the PCAP file of the canary alert flow
@@ -1128,7 +1141,7 @@
         success_msg: >-
           All {{ verify_local_rules.file_sids | length }} local rules load, with Hunt SIDs {{ verify_hunt_sids }}.
 
-    - name: Require the canary alerts, a PCAP file of the alert flow and EVE events from the Dark Port
+    - name: Require the canary alerts, a PCAP file of the alert flow and SMB on port 445 in EVE
       vars:
         verify_eve: "{{ verify_eve_events.stdout | default('{}', true) | from_json }}"
         verify_alert_session: "{{ verify_canary_alert_session.stdout | default('{}', true) | from_json }}"
@@ -1139,14 +1152,18 @@
           - suricata_mode != 'ips' or not verify_drop_session.command_completed | default(true)
           - verify_suricata_expected_alerts | difference(verify_eve.alerts | default([])) == []
           - verify_canary_pcap.stdout_lines | length > 0
-          - verify_eve.dark_port_events | default([]) | length > 0
+          - "'smb' in verify_eve.smb_port_app_protos | default([])"
         fail_msg: >-
           alert session={{ verify_canary_alert_session.stderr | default('') | trim }}{{ verify_alert_session.command_output | default('') }};
           drop session completed={{ verify_drop_session.command_completed | default('not run') }};
           expected alerts={{ verify_suricata_expected_alerts }};
           EVE alerts={{ verify_eve.alerts | default('none') }};
           PCAP files of the alert flow={{ verify_canary_pcap.stdout_lines }};
-          EVE events from the Dark Port={{ verify_eve.dark_port_events | default('none') }}
+          EVE events on port 445={{ verify_eve.smb_port_events | default('none') }};
+          EVE app_proto on port 445={{ verify_eve.smb_port_app_protos | default('none') }}
+        success_msg: >-
+          EVE events on port 445={{ verify_eve.smb_port_events }},
+          app_proto={{ verify_eve.smb_port_app_protos }}
 
 - name: Verify EveBox on the Sensor
   hosts: sensors

@@ -8,11 +8,14 @@ services:
       - "{{ opencanary_http_port }}:{{ opencanary_http_port }}"
       - "{{ opencanary_mssql_port }}:{{ opencanary_mssql_port }}"
       - "{{ opencanary_mysql_port }}:{{ opencanary_mysql_port }}"
+      - "{{ opencanary_smb_public_port }}:{{ opencanary_smb_port }}"
     volumes:
       - {{ opencanary_dir }}/etc:/etc/opencanaryd:ro
       - {{ opencanary_dir }}/var:{{ opencanary_container_log_dir }}
     tmpfs:
       - /run
+    mem_limit: {{ opencanary_mem_limit }}
+    pids_limit: {{ opencanary_pids_limit }}
     cap_drop:
       - ALL
     read_only: true

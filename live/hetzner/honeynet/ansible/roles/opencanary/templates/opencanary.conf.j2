@@ -23,6 +23,15 @@
   "mysql.port": {{ opencanary_mysql_port | int }},
   "mysql.banner": "{{ honeypot_persona.mysql_banner }}",
 
+  "tcpbanner.enabled": true,
+  "tcpbanner.maxnum": 1,
+  "tcpbanner_1.enabled": true,
+  "tcpbanner_1.port": {{ opencanary_smb_port | int }},
+  "tcpbanner_1.initbanner": "",
+  "tcpbanner_1.datareceivedbanner": {{ opencanary_smb_reply | to_json }},
+  "tcpbanner_1.alertstring.enabled": false,
+  "tcpbanner_1.keep_alive.enabled": false,
+
   "logger": {
     "class": "PyLogger",
     "kwargs": {

@@ -16,10 +16,6 @@ _Avoid_: Decoy, trap, target
 The one host identity that every Honeypot service claims: hostname, OS, kernel and service versions. It is Ubuntu 22.04.
 _Avoid_: Profile, disguise, cover
 
-**Dark Port**:
-A honeypot port that the Sensor forwards although no service answers it. Suricata still inspects the traffic.
-_Avoid_: Closed port, filtered port, unused port
-
 **Sensor**:
 The single Honeynet host with a public IPv4. Every packet between the internet and a Honeypot passes through it, and Suricata on it inspects them.
 _Avoid_: Gateway, router, firewall, IDS box
