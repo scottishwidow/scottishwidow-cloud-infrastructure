@@ -11,8 +11,6 @@ verify_cowrie_hostname_download_url: http://example.com/loader.sh
 verify_dns_query_name: example.com
 verify_dns_query_server: 8.8.8.8
 
-sinkhole_marker: 7f3a9c2e41d0
-
 honeypot_persona:
   hostname: web01
   os_name: Ubuntu 22.04.5 LTS

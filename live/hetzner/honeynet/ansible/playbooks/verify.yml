@@ -45,6 +45,9 @@
   hosts: sensors
   gather_facts: false
 
+  vars_files:
+    - ../vars/sinkhole.yml
+
   tasks:
     - name: Read the address the workstation connects from
       ansible.builtin.shell:
@@ -424,6 +427,9 @@
   hosts: honeypots
   gather_facts: false
   become: false
+
+  vars_files:
+    - ../vars/sinkhole.yml
 
   vars:
     verify_peer_honeypots: "{{ groups['honeypots'] | difference([inventory_hostname]) }}"

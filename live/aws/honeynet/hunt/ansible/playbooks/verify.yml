@@ -21,6 +21,7 @@
   become: false
 
   vars_files:
+    - ../../../../../hetzner/honeynet/ansible/vars/sinkhole.yml
     - ../roles/duckdb/defaults/main.yml
     - ../roles/corpus_views/defaults/main.yml
 
@@ -291,6 +292,45 @@
           Compare the corpus_views_verification_* values with the Honeynet verify.yml.
         success_msg: >-
           flow_sessions marks Cowrie session {{ verify_probe.session }} as verification traffic.
+
+    - name: Find the latest Cowrie download of the Honeynet verification run
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT session, host, dt, url, shasum, sinkholed
+            FROM cowrie_events
+            WHERE dt >= current_date - {{ verify_probe_lookback_days }}
+              AND event_id = 'cowrie.session.file_download'
+              AND verification
+            ORDER BY event_time DESC
+            LIMIT 1;
+      register: verify_sinkhole_download
+      changed_when: false
+      failed_when: false
+
+    - name: Require the Sinkhole to have answered the verification download
+      vars:
+        verify_download: "{{ verify_sinkhole_download.stdout | default('[{}]', true) | from_json | first }}"
+      ansible.builtin.assert:
+        that:
+          - verify_sinkhole_download.rc == 0
+          - verify_download.session | default('') | length > 0
+          - verify_download.sinkholed | default(false) | bool
+        fail_msg: >-
+          cowrie_events does not mark the latest Cowrie download of the Honeynet verification run in the
+          last {{ verify_probe_lookback_days }} days as sinkholed: {{ verify_download }}. The expected shasum is
+          {{ corpus_views_sinkhole_sha256 }}, the SHA-256 of sinkhole_response_body in the Honeynet
+          vars/sinkhole.yml. After a change to that file, run the configure and configure-hunt workflows,
+          then the verify workflow.
+          rc={{ verify_sinkhole_download.rc | default('none') }} stdout={{ verify_sinkhole_download.stdout | default('') }}
+          stderr={{ verify_sinkhole_download.stderr | default('') }}
+        success_msg: >-
+          cowrie_events marks the download of {{ verify_download.url }} in Cowrie session
+          {{ verify_download.session }} as sinkholed.
 
     - name: Count the closed Cowrie sessions that have a duration
       ansible.builtin.command:

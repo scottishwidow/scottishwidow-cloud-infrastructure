@@ -25,6 +25,10 @@ corpus_views_names:
 corpus_views_hunt_sid_min: 1100000
 corpus_views_hunt_sid_max: 1199999
 
+# The SHA-256 of the body that the Sinkhole returns. sinkhole_response_body comes from the
+# shared Honeynet vars/sinkhole.yml, which the playbooks load.
+corpus_views_sinkhole_sha256: "{{ sinkhole_response_body | hash('sha256') }}"
+
 # The Honeynet verification run writes its own traffic into the Corpus. These values
 # must match the Honeynet verify.yml, its group_vars/all.yml and the network root.
 corpus_views_verification_cowrie_input_pattern: "echo session-evidence-[0-9]+|.*HONEYNET-CANARY-.*"
