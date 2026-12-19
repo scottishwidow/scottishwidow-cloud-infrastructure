@@ -20,6 +20,7 @@ corpus_views_names:
   - suricata_alerts_enriched
   - verification_markers
   - hunt_rule_hits
+  - session_technique_patterns
   - session_techniques
 
 # The thresholds of the T1110 rows in session_techniques. Each threshold applies to one

@@ -38,7 +38,7 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 | Playbook | Does |
 | --- | --- |
 | `site.yml` | Runs the `duckdb` and `corpus_views` roles |
-| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that `honeypot_sessions` counts one download and one sinkholed download in that session, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
+| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the verification run gives no T1497.001 row, that `honeypot_sessions` counts one download and one sinkholed download in that session, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
 | `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../hetzner/honeynet/README.md#address-registry-refresh). |
 
 | Role | Does |
@@ -62,6 +62,7 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | `honeypot_sessions_enriched`, `suricata_alerts_enriched` | The base view, and the `asn`, `as_organisation` and `country_code` of `src_ip` |
 | `hunt_rule_hits` | One row for each Suricata rule from a Hunt, rule revision and `dt`, with the alert count and the first and last alert time. It excludes verification traffic. The SID range is `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). |
 | `session_techniques` | One row for each MITRE ATT&CK technique that Cowrie Session Evidence suggests, for each `host`, `dt`, session and `src_ip`. See [ATT&CK techniques](#attck-techniques). |
+| `session_technique_patterns` | The patterns that `session_techniques` matches against the input of each Cowrie command, with `technique_id` and `technique_name` |
 | `verification_markers` | The Cowrie records that only the Honeynet verification run sends, with the Operator address and the time |
 
 ## Provisioning
@@ -106,7 +107,7 @@ A row in `session_techniques` is a hint that a session used a technique, not pro
 | `event` | The Cowrie event type is the evidence, for example a download that succeeded or failed |
 | `threshold` | The failed logins of one source address in one `dt` reached a threshold |
 
-Cowrie writes each failed login in its own session, so a `threshold` row applies to a source address and its `session_id` is NULL. The patterns are in `session_techniques` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The thresholds are the `corpus_views_brute_force_*` and `corpus_views_spray_min_usernames` values, and the ATT&CK release of the technique names is `corpus_views_attack_version`, in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). After a change to these values, run `configure-hunt`.
+Cowrie writes each failed login in its own session, so a `threshold` row applies to a source address and its `session_id` is NULL. The patterns are in `session_technique_patterns` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The thresholds are the `corpus_views_brute_force_*` and `corpus_views_spray_min_usernames` values, and the ATT&CK release of the technique names is `corpus_views_attack_version`, in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). After a change to these values, run `configure-hunt`.
 
 ## Teardown
 

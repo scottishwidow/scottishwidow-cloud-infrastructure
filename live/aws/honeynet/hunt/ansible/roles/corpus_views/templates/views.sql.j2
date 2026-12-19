@@ -206,34 +206,41 @@ SELECT
 FROM cowrie_records
 ) AS event;
 
+-- The patterns that session_techniques matches against the input of each Cowrie command.
+-- The technique names come from the ATT&CK release {{ corpus_views_attack_version }}.
+CREATE VIEW session_technique_patterns (pattern, technique_id, technique_name) AS
+VALUES
+    ('\buname\b|/proc/cpuinfo|\blscpu\b|\bnproc\b',
+        'T1082', 'System Information Discovery'),
+    -- The Mirai-type writable directory probe, for example >/var/run/.x&&cd /var/run;>/mnt/.x&&cd /mnt
+    ('(>\s*/([\w.-]+/)*\.[\w.-]+\s*&&\s*cd\s+/[\w./-]*\s*;?\s*){2,}',
+        'T1083', 'File and Directory Discovery'),
+    -- The tool must have a URL, host name or IPv4 address argument. A bare `busybox wget;`
+    -- only tests if the tool exists.
+    ('\b(wget|curl|tftp)\b[^;&|\n]*?\s[''"]?([a-z]+://|\d{1,3}(\.\d{1,3}){3}\b|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b)',
+        'T1105', 'Ingress Tool Transfer'),
+    ('\bchmod\s+(-[A-Za-z]+\s+)*([ugoa]*\+[rwXst]*x|[0-7]{3,4}\b)',
+        'T1222.002', 'Linux and Mac File and Directory Permissions Modification'),
+    ('\bcrontab\b',
+        'T1053.003', 'Cron'),
+    ('(>|\btee\s+(-a\s+)?)\s*[''"]?[^\s;&|''"]*\.ssh/authorized_keys',
+        'T1098.004', 'SSH Authorized Keys'),
+    -- The shell capability check of some SSH clients. The client prints a random token with
+    -- the result of each test, for example printf '\n%s|%s\n' 'check_<32 hex>_small_math' "$((631*139+57))"
+    ('\bcheck_[0-9a-f]{32}_',
+        'T1497.001', 'System Checks')
+;
+
 -- One row for each MITRE ATT&CK technique that Cowrie Session Evidence suggests, for each
 -- source, host, dt, session and source address. `evidence` tells how the row matched:
---   * `pattern`: a pattern in technique_patterns matched the input of a command.
+--   * `pattern`: a pattern in session_technique_patterns matched the input of a command.
 --   * `event`: the Cowrie event type is the evidence.
 --   * `threshold`: the failed logins of one source address in one dt reached a threshold.
 -- Cowrie writes each failed login in its own session, so a threshold row applies to an
 -- address and its session_id is NULL. When one session matches a technique by pattern
 -- and by event, `evidence` is `event`.
 CREATE VIEW session_techniques AS
-WITH technique_patterns (pattern, technique_id, technique_name) AS (
-    VALUES
-        ('\buname\b|/proc/cpuinfo|\blscpu\b|\bnproc\b',
-            'T1082', 'System Information Discovery'),
-        -- The Mirai-type writable directory probe, for example >/var/run/.x&&cd /var/run;>/mnt/.x&&cd /mnt
-        ('(>\s*/([\w.-]+/)*\.[\w.-]+\s*&&\s*cd\s+/[\w./-]*\s*;?\s*){2,}',
-            'T1083', 'File and Directory Discovery'),
-        -- The tool must have a URL, host name or IPv4 address argument. A bare `busybox wget;`
-        -- only tests if the tool exists.
-        ('\b(wget|curl|tftp)\b[^;&|\n]*?\s[''"]?([a-z]+://|\d{1,3}(\.\d{1,3}){3}\b|[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}\b)',
-            'T1105', 'Ingress Tool Transfer'),
-        ('\bchmod\s+(-[A-Za-z]+\s+)*([ugoa]*\+[rwXst]*x|[0-7]{3,4}\b)',
-            'T1222.002', 'Linux and Mac File and Directory Permissions Modification'),
-        ('\bcrontab\b',
-            'T1053.003', 'Cron'),
-        ('(>|\btee\s+(-a\s+)?)\s*[''"]?[^\s;&|''"]*\.ssh/authorized_keys',
-            'T1098.004', 'SSH Authorized Keys')
-),
-session_matches AS (
+WITH session_matches AS (
     SELECT
         event.host,
         event.dt,
@@ -245,7 +252,7 @@ session_matches AS (
         event.event_time,
         event.verification
     FROM cowrie_events AS event
-    JOIN technique_patterns AS technique
+    JOIN session_technique_patterns AS technique
         ON regexp_matches(event.input, technique.pattern)
     WHERE event.event_id = 'cowrie.command.input'
     UNION ALL
