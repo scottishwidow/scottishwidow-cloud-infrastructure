@@ -46,6 +46,8 @@
     verify_download: "{{ verify_sinkhole_download.stdout | default('[{}]', true) | from_json | first }}"
     verify_download_technique: "{{ verify_download_techniques.stdout | default('[{}]', true) | from_json | first }}"
     verify_download_counts: "{{ verify_download_session.stdout | default('[{}]', true) | from_json | first }}"
+    verify_system_checks: "{{ verify_system_checks_matches.stdout | default('[]', true) | from_json }}"
+    verify_system_checks_rows: "{{ verify_system_checks_verification.stdout | default('[{}]', true) | from_json | first }}"
     # Suricata logs a flow only after the flow times out, and Vector then batches it.
     verify_flow_delivery_retries: 60
     verify_flow_delivery_delay: 10
@@ -476,6 +478,82 @@
         success_msg: >-
           session_techniques gives T1105 with evidence {{ verify_download_technique.evidence }} for Cowrie session
           {{ verify_download.session }} and marks it as verification traffic.
+
+    - name: Match the System Checks pattern against sample inputs
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                sample.input,
+                sample.expected,
+                count(technique.pattern) AS patterns,
+                count(*) FILTER (WHERE regexp_matches(sample.input, technique.pattern)) AS matches
+            FROM (VALUES
+                ('printf ''\n%s|%s\n'' ''check_0123456789abcdef0123456789abcdef_small_math'' "$((1*2+3))"', true),
+                ('echo session-evidence-1', false),
+                ('uname -a', false),
+                ('echo check_abc_small', false)
+            ) AS sample (input, expected)
+            LEFT JOIN session_technique_patterns AS technique
+                ON technique.technique_id = 'T1497.001'
+                AND technique.technique_name = 'System Checks'
+            GROUP BY sample.input, sample.expected
+            ORDER BY sample.expected DESC, sample.input;
+      register: verify_system_checks_matches
+      changed_when: false
+      failed_when: false
+
+    - name: Require the System Checks pattern to match the positive sample only
+      ansible.builtin.assert:
+        that:
+          - verify_system_checks_matches.rc == 0
+          - verify_system_checks | length == 4
+          - verify_system_checks | map(attribute='patterns') | map('int') | unique | list == [1]
+          - verify_system_checks | selectattr('expected') | map(attribute='matches') | map('int') | list == [1]
+          - verify_system_checks | rejectattr('expected') | map(attribute='matches') | map('int') | unique | list == [0]
+        fail_msg: >-
+          session_technique_patterns does not have one T1497.001 System Checks pattern that matches the
+          positive sample only. Result: {{ verify_system_checks }}.
+          rc={{ verify_system_checks_matches.rc | default('none') }} stdout={{ verify_system_checks_matches.stdout | default('') }}
+          stderr={{ verify_system_checks_matches.stderr | default('') }}
+        success_msg: >-
+          The T1497.001 System Checks pattern matches the check_ token sample and none of the
+          {{ verify_system_checks | rejectattr('expected') | list | length }} negative samples.
+
+    - name: Count the System Checks rows of the Honeynet verification run
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT count(*) AS techniques
+            FROM session_techniques
+            WHERE dt >= current_date - {{ verify_probe_lookback_days }}
+              AND technique_id = 'T1497.001'
+              AND verification;
+      register: verify_system_checks_verification
+      changed_when: false
+      failed_when: false
+
+    - name: Require no System Checks row for the Honeynet verification run
+      ansible.builtin.assert:
+        that:
+          - verify_system_checks_verification.rc == 0
+          - verify_system_checks_rows.techniques | default(-1) | int == 0
+        fail_msg: >-
+          session_techniques gives {{ verify_system_checks_rows.techniques | default('no') }} T1497.001 rows for
+          verification traffic in the last {{ verify_probe_lookback_days }} days. The pattern is too wide.
+          rc={{ verify_system_checks_verification.rc | default('none') }} stdout={{ verify_system_checks_verification.stdout | default('') }}
+          stderr={{ verify_system_checks_verification.stderr | default('') }}
+        success_msg: >-
+          session_techniques gives no T1497.001 row for verification traffic in the last
+          {{ verify_probe_lookback_days }} days.
 
     - name: Read the download counts of the verification download session
       ansible.builtin.command:
