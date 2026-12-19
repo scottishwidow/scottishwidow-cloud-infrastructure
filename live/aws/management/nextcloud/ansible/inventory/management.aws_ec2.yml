@@ -13,3 +13,5 @@ groups:
 
 hostnames:
   - instance-id
+
+use_deprecated_tags: false
