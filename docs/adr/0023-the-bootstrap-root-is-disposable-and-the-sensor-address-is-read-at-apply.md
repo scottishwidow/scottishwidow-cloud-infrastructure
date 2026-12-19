@@ -50,10 +50,10 @@ what it creates.
   data source and the address condition are removed.
 - The trust policy changes in each cycle, because the address changes. The `corpus`
   root is applied in each cycle anyway, for the new trust anchor.
-- ADR-0009 still holds inside one cycle: the address outlives a replacement of the
+- ADR-0029 still holds inside one cycle: the address outlives a replacement of the
   Sensor server. It does not outlive a teardown.
 - To destroy `bootstrap`, first set `delete_protection = false` on the primary IP
-  and apply, as ADR-0009 states.
+  and apply, as ADR-0029 states.
 - The Corpus still outlives the Honeynet. The `corpus` root stays out of the
   destroy order, and a direct destroy of it still deletes the telemetry.
 - The loss of the local `bootstrap` state file no longer costs the address,

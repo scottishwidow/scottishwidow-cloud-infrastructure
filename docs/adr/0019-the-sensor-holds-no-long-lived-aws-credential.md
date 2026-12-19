@@ -48,7 +48,7 @@ public IPv4. There is no CRL. To revoke, disable the Roles Anywhere profile.
   asserts the validity that is left.
 - The CA generation step must come before the `corpus` apply in each provisioning.
 - If the Sensor public IPv4 changes, shipping stops. The address is a primary IP in
-  the `bootstrap` root with `delete_protection = true`, following ADR-0009.
+  the `bootstrap` root with `delete_protection = true`, following ADR-0029.
 
 ## Amendment, 2026-11-13
 

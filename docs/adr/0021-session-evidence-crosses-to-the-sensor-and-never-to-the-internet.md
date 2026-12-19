@@ -38,7 +38,7 @@ writes the apt source list. No remote install script runs on a Honeypot.
 - The Honeypot can now reach a Datadog CDN. The allowlist grows from five domains
   to seven. This is the cost of apt delivery, and it is the only new outbound
   destination for a Honeypot.
-- The collector port and the time port are nftables rules. ADR-0010 keeps nftables
+- The collector port and the time port are nftables rules. ADR-0028 keeps nftables
   in Sensor user data, so applying this replaces the Sensor. Run `make configure`
   afterwards.
 - Containment does not change. The Containment assertions in the verification
