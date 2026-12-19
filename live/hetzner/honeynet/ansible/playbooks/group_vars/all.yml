@@ -30,6 +30,9 @@ verify_contained_port: 22
 verify_opencanary_username: admin
 verify_opencanary_password: hunter2
 
+# A text reply cannot be an SMB Negotiate Response, so the client rejects it and closes.
+opencanary_smb_reply: ERROR
+
 suricata_mode: ids
 
 suricata_canary_rules:

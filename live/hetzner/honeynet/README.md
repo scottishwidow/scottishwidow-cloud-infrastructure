@@ -39,8 +39,7 @@ flowchart LR
             subgraph hp["honeypot-1 (cx23)<br/>10.20.0.11, no public IP"]
                 direction TB
                 cowrie["Cowrie<br/>SSH :2222, Telnet :2223"]
-                canary["OpenCanary<br/>FTP :2121, HTTP :8080<br/>MSSQL :1433, MySQL :3306"]
-                dark["tcp 445<br/>Dark Port, dropped"]
+                canary["OpenCanary<br/>FTP :2121, HTTP :8080<br/>MSSQL :1433, MySQL :3306<br/>TCP banner :445→4445"]
                 sshd_h["sshd :22<br/>from 10.20.0.2 only"]
                 dockerd["Docker daemon<br/>DNS 8.8.8.8, proxy :3128"]
                 vector_h["Vector<br/>disk buffer"]
@@ -62,8 +61,7 @@ flowchart LR
     fw --> dnat
     dnat --> fwd
     fwd -->|"22→2222, 23→2223"| cowrie
-    fwd -->|"21→2121, 80→8080,<br/>1433, 3306"| canary
-    fwd -->|"445"| dark
+    fwd -->|"21→2121, 80→8080,<br/>445, 1433, 3306"| canary
     fwd -. "NFQUEUE 0 / af-packet" .-> suricata
     inp -. "NFQUEUE 0 / af-packet" .-> suricata
     suricata -->|"eve.json"| evebox
@@ -112,7 +110,7 @@ Every packet between the internet and a Honeypot goes through the Sensor. The Ho
 
 | Flow | Path | Result |
 | --- | --- | --- |
-| Attack on a honeypot port | Sensor DNAT, then forward chain | Cowrie or OpenCanary answers. Port 445 times out. |
+| Attack on a honeypot port | Sensor DNAT, then forward chain | Cowrie or OpenCanary answers. |
 | New Honeypot connection to the internet | Forward chain, rule 1 | Dropped (Containment). |
 | Honeypot HTTP, HTTPS or DNS to the internet | Sensor DNAT to the Sinkhole | The Sinkhole answers. Nothing leaves the Honeynet. |
 | Honeypot apt and image pulls | Squid on `10.20.0.2:3128` | Allowlisted domains only. |
@@ -134,7 +132,7 @@ Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the 
 | 80 | 8080 | OpenCanary HTTP |
 | 1433 | 1433 | OpenCanary MSSQL |
 | 3306 | 3306 | OpenCanary MySQL |
-| 445 | 445 | Dark Port, no service |
+| 445 | 445 | OpenCanary TCP banner. Docker publishes it to 4445 in the container. |
 
 ## Terraform roots
 
@@ -286,20 +284,20 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 
 - User data owns sysctl and nftables on all hosts. Ansible only checks them.
 - A change to the honeypot ports, the DNAT or the nftables rules replaces the Sensor. Run `atmos workflow configure -f honeynet` again after the replacement.
-- To add a honeypot port, add it to `honeypot_tcp_ports` in the Sensor root. If the port is below 1024, also map it in `honeypot_port_redirects` in `stacks/_honeynet-defaults.yaml`.
+- To add a honeypot port, add it to `honeypot_tcp_ports` in the Sensor root. If the port is below 1024, also map it in `honeypot_port_redirects` in `stacks/_honeynet-defaults.yaml`. Port 445 is the exception: the Sensor forwards it unchanged, so that Suricata sees the port that ET Open SMB rules name, and Docker on the Honeypot maps it.
 - Do not open Containment. Send new outbound protocols to the Sinkhole.
 - The Honeynet collects no malware samples.
 - To revoke the Sensor credential, see [Operation](../../aws/honeynet/sensor_writer/README.md#operation) in the `sensor_writer` README. There is no CRL.
 - The Log Volume has delete protection. To destroy the Sensor and keep the logs, run `atmos terraform state rm hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this` before the `destroy` workflow. Before the next `apply`, import it again with `atmos terraform import hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this <volume_id>`.
 - To delete the Log Volume, set `delete_protection = false` on the `sensor_log_volume` module, apply `sensor`, then run the `destroy` workflow.
-- Every banner and identity comes from `honeypot_persona` in `ansible/playbooks/group_vars/all.yml`. Do not set a banner in a role.
+- Every banner and identity comes from `honeypot_persona` in `ansible/playbooks/group_vars/all.yml`. Do not set a banner in a role. The port 445 reply makes no Persona claim. It is `opencanary_smb_reply` in the same file.
 - The Sinkhole response body comes from `sinkhole_response_body` in `ansible/vars/sinkhole.yml`. The Hunt also reads this file. See the `sinkholed` rule in the [Hunt README](../../aws/honeynet/hunt/README.md#rules).
 
 ## Decisions
 
 - [ADR-0013](../../../docs/adr/0013-suricata-runs-on-an-inline-sensor-that-enforces-containment.md): inline Sensor and Containment
 - [ADR-0014](../../../docs/adr/0014-a-static-queue-bypass-rule-keeps-the-sensor-network-in-user-data.md): static `queue bypass` rule
-- [ADR-0015](../../../docs/adr/0015-opencanary-replaces-dionaea-and-port-445-becomes-a-dark-port.md): OpenCanary and the Dark Port
+- [ADR-0015](../../../docs/adr/0015-opencanary-replaces-dionaea-and-port-445-becomes-a-dark-port.md): OpenCanary replaces Dionaea
 - [ADR-0016](../../../docs/adr/0016-the-sinkhole-runs-in-rootless-podman-on-the-sensor.md): the Sinkhole
 - [ADR-0017](../../../docs/adr/0017-the-sensor-logs-live-on-a-volume-that-outlives-the-sensor.md): the Log Volume
 - [ADR-0025](../../../docs/adr/0025-every-honeypot-service-claims-one-ubuntu-persona.md): the Persona
@@ -307,3 +305,4 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - [ADR-0024](../../../docs/adr/0024-the-address-registry-lives-outside-the-corpus.md): the Address Registry
 - [ADR-0026](../../../docs/adr/0026-the-hostile-hosts-run-on-hetzner-and-the-retained-data-on-aws.md): the split between Hetzner and AWS
 - [ADR-0027](../../../docs/adr/0027-the-sensor-writer-is-disposable-and-the-corpus-root-stands-alone.md): the Sensor writer root
+- [ADR-0030](../../../docs/adr/0030-port-445-answers-with-an-opencanary-tcp-banner.md): the TCP banner on port 445

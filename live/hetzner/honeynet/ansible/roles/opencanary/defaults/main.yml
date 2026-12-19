@@ -9,6 +9,16 @@ opencanary_http_port: "{{ honeypot_port_redirects['80'] }}"
 opencanary_mssql_port: 1433
 opencanary_mysql_port: 3306
 
+# The Sensor forwards 445 unchanged, so Suricata sees the port that ET SMB rules
+# name. Docker publishes it to an unprivileged port in the container.
+opencanary_smb_public_port: 445
+opencanary_smb_port: 4445
+
+# TODO: set tcpbanner_1.max_connections and tcpbanner_1.idle_timeout when an
+# OpenCanary release ships them. 0.9.10 never closes a tcpbanner connection.
+opencanary_mem_limit: 256m
+opencanary_pids_limit: 128
+
 opencanary_container_log_dir: /var/log/opencanary
 
 opencanary_skin_files:
