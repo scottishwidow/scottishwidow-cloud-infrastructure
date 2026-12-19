@@ -173,7 +173,9 @@ FROM {{ corpus_read('cowrie') }};
 CREATE VIEW cowrie_events AS
 SELECT
     event.*,
-    {{ verification('event.src_ip', 'event.dest_ip', 'event.event_time') }} AS verification
+    {{ verification('event.src_ip', 'event.dest_ip', 'event.event_time') }} AS verification,
+    -- The Sinkhole returns one fixed body to every request, so its downloads share one shasum.
+    coalesce(event.shasum = '{{ corpus_views_sinkhole_sha256 }}', false) AS sinkholed
 FROM (
 SELECT
     TRY_CAST(record->>'$.timestamp' AS TIMESTAMPTZ) AS event_time,

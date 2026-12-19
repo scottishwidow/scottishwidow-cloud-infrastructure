@@ -38,7 +38,7 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 | Playbook | Does |
 | --- | --- |
 | `site.yml` | Runs the `duckdb` and `corpus_views` roles |
-| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
+| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
 | `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../hetzner/honeynet/README.md#address-registry-refresh). |
 
 | Role | Does |
@@ -52,7 +52,7 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | --- | --- |
 | `corpus_records` | Every Corpus record, verbatim |
 | `suricata_records`, `suricata_events`, `suricata_alerts`, `suricata_flows` | Suricata EVE records |
-| `cowrie_records`, `cowrie_events` | Cowrie records |
+| `cowrie_records`, `cowrie_events` | Cowrie records. `cowrie_events.sinkholed` is true for a download that the Sinkhole answered. |
 | `opencanary_records`, `opencanary_events` | OpenCanary records |
 | `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary |
 | `flow_sessions` | Suricata flows joined to Honeypot sessions |
@@ -90,6 +90,8 @@ Filter on `dt` so that a query reads only the partitions it needs. To compare co
 
 The Honeynet `verify` workflow writes its own traffic into the Corpus, and the Corpus keeps it verbatim. The `*_events` views and every view built on them have a `verification` column. To exclude the verification traffic, add `WHERE NOT verification`. The rule is in the comment above `verification_markers` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The marker values are the `corpus_views_verification_*` values in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). They must match the Honeynet `verify.yml` and `group_vars/all.yml`. A view with the `verification` column reads all Cowrie records, also when the query filters on `dt`.
 
+The Sinkhole returns one fixed body to every HTTP and HTTPS request, so all the downloads that it answered have one `shasum`. To group downloads by payload, add `WHERE NOT sinkholed`. The Sinkhole answers ports 80 and 443 only, so a loader that uses a different port gives a `cowrie.session.file_download.failed` record.
+
 The owner columns come from the pinned Registry Release, not from the event date. An IPv6 address gives NULL. `country_code` is where the range is located, not where the AS is registered. To add the owner to another view, join `address_registry` on `address_owner(<address>) >= ip_from` with an `ASOF LEFT JOIN`.
 
 ## Teardown
@@ -106,6 +108,7 @@ The Corpus does not change. The `destroy` workflow also destroys this root first
 - `corpus_bucket_prefix` and `address_registry_bucket_prefix` must match the same variables in the `corpus` root.
 - `hunt_host_instance_type` must be arm64, to match the AMI.
 - `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` must match `suricata_hunt_sid_min` and `suricata_hunt_sid_max` in the Honeynet [`group_vars/all.yml`](../../../hetzner/honeynet/ansible/playbooks/group_vars/all.yml).
+- The `sinkholed` column compares `shasum` with the SHA-256 of `sinkhole_response_body` in the Honeynet [`vars/sinkhole.yml`](../../../hetzner/honeynet/ansible/vars/sinkhole.yml). After a change to that file, run `configure` and then `configure-hunt`.
 - The `tags` must not match the management VPC data source in the Nextcloud root.
 - Do not store Corpus data in the hunt database. Change a view in `roles/corpus_views/templates/views.sql.j2`, then run `configure-hunt`.
 

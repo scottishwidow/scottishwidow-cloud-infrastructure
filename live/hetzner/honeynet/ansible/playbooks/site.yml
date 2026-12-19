@@ -3,6 +3,9 @@
   hosts: sensors
   gather_facts: false
 
+  vars_files:
+    - ../vars/sinkhole.yml
+
   roles:
     - sensor_network_check
     - log_volume
