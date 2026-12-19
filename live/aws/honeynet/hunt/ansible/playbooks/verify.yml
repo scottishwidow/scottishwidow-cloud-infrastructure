@@ -37,6 +37,12 @@
       - opencanary
     verify_probe: "{{ verify_probe_session.stdout | default('[{}]', true) | from_json | first }}"
     verify_probe_flow: "{{ verify_probe_join.stdout | default('[{}]', true) | from_json | first }}"
+    verify_canary: "{{ verify_canary_alert.stdout | default('[{}]', true) | from_json | first }}"
+    verify_canary_input: "{{ verify_canary_session_input.stdout | default('[{}]', true) | from_json | first }}"
+    verify_alert_rows: "{{ verify_alert_row_counts.stdout | default('[{}]', true) | from_json | first }}"
+    # These values must match suricata_canary_rules.alert in the Honeynet group_vars/all.yml.
+    verify_canary_alert_sid: 1000001
+    verify_canary_alert_content: HONEYNET-CANARY-ALERT-4b1e9c
     verify_download: "{{ verify_sinkhole_download.stdout | default('[{}]', true) | from_json | first }}"
     verify_download_technique: "{{ verify_download_techniques.stdout | default('[{}]', true) | from_json | first }}"
     # Suricata logs a flow only after the flow times out, and Vector then batches it.
@@ -294,6 +300,107 @@
           Compare the corpus_views_verification_* values with the Honeynet verify.yml.
         success_msg: >-
           flow_sessions marks Cowrie session {{ verify_probe.session }} as verification traffic.
+
+    - name: Find the latest canary alert of the Honeynet verification run and its session
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT event_time, flow_id, host, dt, flow_recorded, source, session_id, verification
+            FROM alert_sessions
+            WHERE dt >= current_date - {{ verify_probe_lookback_days }}
+              AND signature_id = {{ verify_canary_alert_sid }}
+              AND verification
+            ORDER BY event_time DESC
+            LIMIT 1;
+      register: verify_canary_alert
+      changed_when: false
+      failed_when: false
+      retries: "{{ verify_flow_delivery_retries }}"
+      delay: "{{ verify_flow_delivery_delay }}"
+      until: verify_canary.flow_recorded | default(false) | bool
+
+    - name: Require alert_sessions to join the canary alert to a Cowrie session
+      ansible.builtin.assert:
+        that:
+          - verify_canary_alert.rc == 0
+          - verify_canary.flow_recorded | default(false) | bool
+          - verify_canary.source | default('') == 'cowrie'
+          - verify_canary.session_id | default('', true) | length > 0
+          - verify_canary.verification | default(false) | bool
+        fail_msg: >-
+          alert_sessions does not join the latest verification alert of SID {{ verify_canary_alert_sid }}
+          in the last {{ verify_probe_lookback_days }} days to a Cowrie session: {{ verify_canary }}.
+          Run `atmos workflow verify -f honeynet` before this run.
+          rc={{ verify_canary_alert.rc | default('none') }} stdout={{ verify_canary_alert.stdout | default('') }}
+          stderr={{ verify_canary_alert.stderr | default('') }}
+        success_msg: >-
+          alert_sessions joins the canary alert of flow {{ verify_canary.flow_id }} to Cowrie session
+          {{ verify_canary.session_id }} on {{ verify_canary.host }}, dt={{ verify_canary.dt }}.
+
+    - name: Count the canary inputs in the joined Cowrie session
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT count(*) AS canary_inputs
+            FROM cowrie_events
+            WHERE dt = DATE '{{ verify_canary.dt }}'
+              AND session = '{{ verify_canary.session_id | replace("'", "''") }}'
+              AND event_id = 'cowrie.command.input'
+              AND contains(input, '{{ verify_canary_alert_content }}');
+      register: verify_canary_session_input
+      changed_when: false
+      failed_when: false
+
+    - name: Require the joined Cowrie session to hold the canary input
+      ansible.builtin.assert:
+        that:
+          - verify_canary_session_input.rc == 0
+          - verify_canary_input.canary_inputs | default(0) | int > 0
+        fail_msg: >-
+          Cowrie session {{ verify_canary.session_id }}, dt={{ verify_canary.dt }} has no input with
+          {{ verify_canary_alert_content }}, so alert_sessions joined the canary alert to the wrong session.
+          rc={{ verify_canary_session_input.rc | default('none') }} stdout={{ verify_canary_session_input.stdout | default('') }}
+          stderr={{ verify_canary_session_input.stderr | default('') }}
+        success_msg: >-
+          Cowrie session {{ verify_canary.session_id }} holds {{ verify_canary_input.canary_inputs }}
+          canary input(s), so the canary alert joins the session that sent it.
+
+    - name: Count the alerts and the alert_sessions rows of the canary dt
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                (SELECT count(*) FROM suricata_alerts WHERE dt = DATE '{{ verify_canary.dt }}') AS alerts,
+                (SELECT count(*) FROM alert_sessions WHERE dt = DATE '{{ verify_canary.dt }}') AS alert_session_rows;
+      register: verify_alert_row_counts
+      changed_when: false
+      failed_when: false
+
+    - name: Require one alert_sessions row for each alert
+      ansible.builtin.assert:
+        that:
+          - verify_alert_row_counts.rc == 0
+          - verify_alert_rows.alerts | default(0) | int > 0
+          - verify_alert_rows.alert_session_rows | default(-1) | int == verify_alert_rows.alerts | default(0) | int
+        fail_msg: >-
+          alert_sessions has {{ verify_alert_rows.alert_session_rows | default('no') }} rows and suricata_alerts has
+          {{ verify_alert_rows.alerts | default('no') }} alerts for dt={{ verify_canary.dt }}.
+          rc={{ verify_alert_row_counts.rc | default('none') }} stdout={{ verify_alert_row_counts.stdout | default('') }}
+          stderr={{ verify_alert_row_counts.stderr | default('') }}
+        success_msg: >-
+          alert_sessions has one row for each of the {{ verify_alert_rows.alerts }} alerts of dt={{ verify_canary.dt }}.
 
     - name: Find the latest Cowrie download of the Honeynet verification run
       ansible.builtin.command:
