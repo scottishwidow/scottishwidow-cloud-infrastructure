@@ -155,7 +155,7 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 | `apply` | Applies `bootstrap`, generates the Sensor CA, then applies `corpus`, `sensor_writer`, `network`, `sensor`, `honeypots` and `hunt`, in that order. |
 | `destroy` | Destroys `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap`, in that order, then deletes `pki/`. It never destroys `corpus`. |
 | `configure` | Writes the inventory from the Terraform outputs, then runs `site.yml`. |
-| `verify` | Runs `verify.yml` against the Sensor and the Honeypots. |
+| `verify` | Runs `verify.yml` against the Sensor and the Honeypots, then the pytest checks of the path from the Sensor to the Corpus. |
 | `apply-hunt` | Applies `hunt` alone. |
 | `configure-hunt` | Installs DuckDB on the Hunt Host and creates the normalising views. |
 | `verify-hunt` | Runs the Hunt `verify.yml`. Run `verify` first. |
@@ -173,8 +173,16 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
    ```sh
    atmos workflow apply -f honeynet      # bootstrap, Sensor CA, corpus, sensor_writer, network, sensor, honeypots, hunt
    atmos workflow configure -f honeynet  # writes the inventory, runs site.yml, issues the Sensor certificate
-   atmos workflow verify -f honeynet     # runs verify.yml
+   atmos workflow verify -f honeynet     # runs verify.yml, then pytest
    ```
+
+   To run one pytest check, start in `live/hetzner/honeynet/ansible`:
+
+   ```sh
+   uv run --locked pytest -k <name>
+   ```
+
+   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails.
 
    `bootstrap` creates the Hetzner SSH key and the Sensor public IPv4, and keeps its state locally. The `sensor_writer` root reads this address by name, so `bootstrap` comes before `sensor_writer`.
 
@@ -306,3 +314,4 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - [ADR-0026](../../../docs/adr/0026-the-hostile-hosts-run-on-hetzner-and-the-retained-data-on-aws.md): the split between Hetzner and AWS
 - [ADR-0027](../../../docs/adr/0027-the-sensor-writer-is-disposable-and-the-corpus-root-stands-alone.md): the Sensor writer root
 - [ADR-0030](../../../docs/adr/0030-port-445-answers-with-an-opencanary-tcp-banner.md): the TCP banner on port 445
+- [ADR-0031](../../../docs/adr/0031-pytest-with-testinfra-checks-the-path-into-the-corpus.md): pytest checks the path into the Corpus
