@@ -9,6 +9,7 @@ is no SSH key and no inbound port 22. See
 ansible/
 ├── ansible.cfg                          # config (auto-loaded from this dir)
 ├── requirements.yml                     # pinned collections
+├── collections/                         # installed collections (not in Git)
 ├── inventory/
 │   ├── management.aws_ec2.yml           # dynamic inventory (discovers by tag)
 │   └── group_vars/nextcloud.yml         # aws_ssm connection wiring
@@ -35,7 +36,10 @@ The control node is the operator's workstation (not the instance). It needs:
 - **boto3 / botocore** — required by both the `aws_ec2` inventory plugin and the
   `aws_ssm` connection plugin. Install into the **same** Python environment that
   runs Ansible, e.g. `pip install boto3 botocore`.
-- **Ansible collections** — install the pinned set:
+- **Ansible collections** — install the pinned set. Run the command in this
+  directory. `ansible.cfg` sets `collections_path` to `./collections`, so
+  Ansible loads the pinned versions and not the collections of the `ansible`
+  package:
 
   ```sh
   ansible-galaxy collection install -r requirements.yml
@@ -60,8 +64,8 @@ atmos workflow configure -f aws-management
 ```
 
 The workflow exports `SSM_SCRATCH_BUCKET` and `AWS_REGION` from the `nextcloud`
-outputs, then runs `playbooks/nextcloud-aio.yml`. The playbook runs these roles,
-in this order:
+outputs, installs the pinned collections, then runs `playbooks/nextcloud-aio.yml`.
+The playbook runs these roles, in this order:
 
 1. [`system_swap`](roles/system_swap/README.md): the swap file
 2. [`nextcloud_aio`](roles/nextcloud_aio/README.md): the AIO mastercontainer
@@ -81,6 +85,7 @@ export AWS_REGION="$(atmos terraform output aws/management/nextcloud -s aws-mana
 
 cd live/aws/management/nextcloud/ansible
 
+ansible-galaxy collection install -r requirements.yml
 ansible-inventory --graph          # the inventory finds the instance by tag
 ansible-playbook playbooks/ping.yml
 ```

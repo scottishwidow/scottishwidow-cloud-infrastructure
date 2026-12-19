@@ -38,7 +38,7 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 | Playbook | Does |
 | --- | --- |
 | `site.yml` | Runs the `duckdb` and `corpus_views` roles |
-| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
+| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
 | `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../hetzner/honeynet/README.md#address-registry-refresh). |
 
 | Role | Does |
@@ -51,15 +51,16 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | View | Holds |
 | --- | --- |
 | `corpus_records` | Every Corpus record, verbatim |
-| `suricata_records`, `suricata_events`, `suricata_alerts`, `suricata_flows` | Suricata EVE records |
+| `suricata_records`, `suricata_events`, `suricata_alerts`, `suricata_flows` | Suricata EVE records. `suricata_alerts.mitre_technique_ids` holds the ATT&CK technique IDs from the rule metadata. |
 | `cowrie_records`, `cowrie_events` | Cowrie records. `cowrie_events.sinkholed` is true for a download that the Sinkhole answered. |
 | `opencanary_records`, `opencanary_events` | OpenCanary records |
-| `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary |
-| `flow_sessions` | Suricata flows joined to Honeypot sessions |
+| `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary. `input_events` counts the commands of a Cowrie session. It is NULL for OpenCanary. |
+| `flow_sessions` | Suricata flows joined to Honeypot sessions, with `input_events` of the session |
 | `corpus_coverage` | One row for each `source`, `host` and `dt`, with the first and last event time and the record count |
 | `address_registry` | The IPv4 ranges of the pinned Registry Release, with `asn`, `as_organisation` and `country_code` |
 | `honeypot_sessions_enriched`, `suricata_alerts_enriched` | The base view, and the `asn`, `as_organisation` and `country_code` of `src_ip` |
 | `hunt_rule_hits` | One row for each Suricata rule from a Hunt, rule revision and `dt`, with the alert count and the first and last alert time. It excludes verification traffic. The SID range is `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). |
+| `session_techniques` | One row for each MITRE ATT&CK technique that Cowrie Session Evidence suggests, for each `host`, `dt`, session and `src_ip`. See [ATT&CK techniques](#attck-techniques). |
 | `verification_markers` | The Cowrie records that only the Honeynet verification run sends, with the Operator address and the time |
 
 ## Provisioning
@@ -93,6 +94,18 @@ The Honeynet `verify` workflow writes its own traffic into the Corpus, and the C
 The Sinkhole returns one fixed body to every HTTP and HTTPS request, so all the downloads that it answered have one `shasum`. To group downloads by payload, add `WHERE NOT sinkholed`. The Sinkhole answers ports 80 and 443 only, so a loader that uses a different port gives a `cowrie.session.file_download.failed` record.
 
 The owner columns come from the pinned Registry Release, not from the event date. An IPv6 address gives NULL. `country_code` is where the range is located, not where the AS is registered. To add the owner to another view, join `address_registry` on `address_owner(<address>) >= ip_from` with an `ASOF LEFT JOIN`.
+
+### ATT&CK techniques
+
+A row in `session_techniques` is a hint that a session used a technique, not proof. The `evidence` column tells how the row matched:
+
+| `evidence` | Match |
+| --- | --- |
+| `pattern` | A pattern matched the input of a Cowrie command |
+| `event` | The Cowrie event type is the evidence, for example a download that succeeded or failed |
+| `threshold` | The failed logins of one source address in one `dt` reached a threshold |
+
+Cowrie writes each failed login in its own session, so a `threshold` row applies to a source address and its `session_id` is NULL. The patterns are in `session_techniques` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The thresholds are the `corpus_views_brute_force_*` and `corpus_views_spray_min_usernames` values, and the ATT&CK release of the technique names is `corpus_views_attack_version`, in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). After a change to these values, run `configure-hunt`.
 
 ## Teardown
 
