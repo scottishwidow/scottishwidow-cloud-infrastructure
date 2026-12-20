@@ -30,18 +30,18 @@ The stack reads `management_account_id` and `member_account_ids` from the output
 
 ## Provisioning
 
-The permission sets, their policy attachments and the group assignments on the Management account exist. The import blocks in `imports.tf` import them. The import blocks do nothing after the first apply.
+The permission sets and their policy attachments exist. The import blocks in `imports.tf` import them. The import blocks do nothing after the first apply.
 
 Do these steps from the repository root, with credentials of the Management account:
 
-1. In the IAM Identity Center console, rename the group `Management` to `Administrators`.
+1. In the IAM Identity Center console, make sure that the group `Administrators` exists and has each administrator as a member.
 2. Plan:
 
    ```sh
    atmos terraform plan aws/organization/identity-center -s aws-organization
    ```
 
-   Make sure that the plan imports 2 permission sets, 2 policy attachments and 2 account assignments, changes only the tags of the permission sets, adds the group assignments on each Member account, and destroys nothing.
+   Make sure that the plan imports 2 permission sets and 2 policy attachments, changes only the tags of the permission sets, adds the group assignments on each account, and destroys nothing.
 
 3. Apply:
 
@@ -50,7 +50,7 @@ Do these steps from the repository root, with credentials of the Management acco
    ```
 
 4. Sign in to the AWS access portal. Make sure that each account shows both permission sets, and that each permission set opens a session.
-5. In the console, remove each direct user assignment from each account.
+5. In the console, remove each assignment that this root does not own: each direct user assignment, and each assignment to a group other than `Administrators`.
 
 ## Operation
 
