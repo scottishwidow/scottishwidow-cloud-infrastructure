@@ -1,16 +1,19 @@
 # Organization
 
-The Organization environment is the `organization` AWS environment. It holds the AWS Organization that the Management account owns, and the Member accounts of the organization. For the terms, see [Shared language](../../../CONTEXT-MAP.md#shared-language).
+The Organization environment is the `organization` AWS environment. It holds the AWS Organization that the Management account owns, the Member accounts of the organization, and the IAM Identity Center access to each account. For the terms, see [Shared language](../../../CONTEXT-MAP.md#shared-language).
 
 ## Terraform roots
 
-The environment has one root, this directory. It keeps its state in `tf-state-scottishwidow-management`.
+The environment has two roots: this directory, and the `identity-center` root in a subdirectory. Each root keeps its state in `tf-state-scottishwidow-management`. Both roots are in the `aws-organization` stack.
 
 | Root | Stack component | State key | Owns |
 | --- | --- | --- | --- |
 | `organization/` | `aws/organization` | `organization/terraform.tfstate` | The organization, its policy types, its trusted services and its Member accounts |
+| [`organization/identity-center/`](identity-center/README.md) | `aws/organization/identity-center` | `organization/identity-center/terraform.tfstate` | The IAM Identity Center permission sets and account assignments |
 
-The root uses the [`organization` module](../../../modules/organization/). The `management_account_id` output gives the ID of the Management account.
+The `identity-center` root reads the outputs of the `organization` root. Apply the `organization` root first.
+
+The `organization` root uses the [`organization` module](../../../modules/organization/). The `management_account_id` output gives the ID of the Management account.
 
 | Output | Value |
 | --- | --- |
@@ -21,7 +24,7 @@ The root uses the [`organization` module](../../../modules/organization/). The `
 
 ## Workflows
 
-There is no workflow. Use `atmos terraform` on the one root.
+There is no workflow. Use `atmos terraform` on each root.
 
 ## Provisioning
 
@@ -59,13 +62,15 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The credentials 
    atmos terraform apply aws/organization -s aws-organization
    ```
 
+6. Provision the `identity-center` root. See [Provisioning](identity-center/README.md#provisioning) in its README.
+
 ## Teardown
 
-There is no Teardown. The root is a Durable root. The organization and each Member account have `prevent_destroy`.
+There is no Teardown. Both roots are Durable roots. The organization, each Member account and each permission set have `prevent_destroy`.
 
 ## Operation
 
-To add a Member account, add an entry to the `accounts` map in `main.tf`. The map key is the account name. Put its root user email in `secret.auto.tfvars`. Then plan and apply.
+To add a Member account, add an entry to the `accounts` map in `main.tf`. The map key is the account name. Put its root user email in `secret.auto.tfvars`. Then plan and apply the `organization` root. Then plan and apply the `identity-center` root, which gives the group access to the new account.
 
 A plan that replaces an account fails on `prevent_destroy`. A changed map key or a wrong email in `secret.auto.tfvars` causes this. Make the key and the email match the live account.
 
@@ -86,8 +91,9 @@ To stop managing a Member account and keep it in the organization, do these step
 - Do not put the Management account in the `accounts` map.
 - Do not put workloads in the Management account.
 - The module ignores changes to `role_name` and `iam_user_access_to_billing`. The comment in [`main.tf` of the module](../../../modules/organization/main.tf) gives the reason.
-- IAM Identity Center is not in this root.
+- IAM Identity Center is not in the `organization` root. It is in the [`identity-center` root](identity-center/README.md).
 
 ## Decisions
 
 - [ADR-0031](../../../docs/adr/0031-the-estate-is-an-aws-organization-and-workloads-leave-the-management-account.md): The estate is an AWS Organization and workloads leave the Management account
+- [ADR-0032](../../../docs/adr/0032-identity-center-is-a-nested-root-with-a-custom-module.md): IAM Identity Center is a nested root with a custom module

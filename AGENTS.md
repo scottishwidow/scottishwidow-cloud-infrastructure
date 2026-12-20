@@ -53,6 +53,7 @@ Before adding, removing, or changing a dependency, read `SECURITY.md` and obey i
 - **Never apply Terraform.** Only CI or a human can apply Terraform.
 - **Never create** standalone resources in root modules. Use an existing submodule or an open-source module (for example, [terraform-aws-modules](https://registry.terraform.io/namespaces/terraform-aws-modules)).
 - **Create a custom submodule** only if no open-source module meets the need.
+- **Put `locals` blocks in `locals.tf` and data sources in `data.tf`.** Never put them in `main.tf` or other files.
 
 ### Issue tracker
 

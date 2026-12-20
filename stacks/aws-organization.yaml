@@ -1,3 +1,7 @@
 components:
   terraform:
     aws/organization: {}
+    aws/organization/identity-center:
+      vars:
+        management_account_id: !terraform.output aws/organization management_account_id
+        member_account_ids: !terraform.output aws/organization account_ids

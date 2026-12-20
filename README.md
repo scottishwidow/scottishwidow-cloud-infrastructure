@@ -27,7 +27,7 @@ The Terraform roots keep their state in S3 buckets in `eu-central-1`:
 
 | Roots | State bucket |
 | --- | --- |
-| `live/aws/organization` | `tf-state-scottishwidow-management`, key `organization/terraform.tfstate` |
+| `live/aws/organization`, `live/aws/organization/identity-center` | `tf-state-scottishwidow-management`, keys under `organization/` |
 | `live/aws/management/*` | `tf-state-scottishwidow-management`, keys under `mgmt/` |
 | `live/hetzner/honeynet/*`, `live/aws/honeynet/*` | `tf-state-scottishwidow-hetzner`, keys under `honeynet/` |
 
