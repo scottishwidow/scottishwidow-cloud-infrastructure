@@ -1,47 +1,32 @@
 # `nextcloud_pg_dump` role
 
-Installs a **systemd timer** that writes a gzipped `pg_dumpall` of the Nextcloud AIO
-Postgres cluster to `/var/backups/nextcloud/` on the **root disk** — deliberately, so the
-dump is captured inside the same nightly EBS snapshot as everything else.
+The role installs a systemd timer that writes the Escape-hatch dump: a gzipped `pg_dumpall` of the Nextcloud AIO PostgreSQL cluster. The dump goes to the root volume, so the nightly EBS snapshot holds it.
 
-Runs **after** `nextcloud_aio` (the database container must exist first).
+The playbook runs this role after `nextcloud_aio`, because the database container must exist.
 
-## This is an escape hatch, not a restore path
+## Not a restore path
 
-The real backup is the EBS snapshot (see [ADR-0003](../../../../../../../docs/adr/0003-ebs-snapshot-backups-via-dlm.md)).
-Because the whole instance lives on one volume, a snapshot captures Postgres **and** the
-file blobs at the same instant — coherently.
+The EBS snapshot is the restore path. See [ADR-0003](../../../../../../../docs/adr/0003-ebs-snapshot-backups-via-dlm.md). All Nextcloud state is on one volume, so a snapshot holds PostgreSQL and the files at the same instant.
 
-This dump does **not** have that property. Nextcloud keeps file blobs on the filesystem and
-their metadata in Postgres, so pairing a 04:00 dump with a 04:30 filesystem reintroduces
-exactly the skew the snapshot eliminates: files uploaded in that window exist on disk but
-are invisible to Nextcloud, and files deleted in it are referenced by the database but gone.
+The dump does not. Nextcloud keeps the files on the file system and their metadata in PostgreSQL. A dump and a file system from different times do not agree. A file that a user uploads between the two times is on disk, but Nextcloud does not show it. A file that a user deletes between the two times is in the database, but not on disk.
 
-Reach for it **only** when the Postgres cluster itself is corrupt and will not WAL-replay,
-and expect to repair with `occ files:scan --all` afterwards.
+Use the dump only when the PostgreSQL cluster is corrupt and does not replay its WAL. After the restore, repair the file index with `occ files:scan --all`.
 
 ## What it does
 
-1. Creates `{{ nextcloud_pg_dump_dir }}` (default `/var/backups/nextcloud`), `0700` root-only.
-2. Installs `/usr/local/bin/nextcloud-pg-dump.sh`, which dumps via
-   `docker exec {{ nextcloud_pg_dump_container }} sh -c 'pg_dumpall -U "$POSTGRES_USER"'`.
-   The username is read from the **container's own environment** rather than hardcoded —
-   AIO has changed it before.
-3. Installs and enables `nextcloud-pg-dump.timer`, firing at
-   `{{ nextcloud_pg_dump_oncalendar }}` (default `04:00` UTC, 30 min before the DLM
-   snapshot) with `Persistent=true` so a run missed while the instance was down fires on
-   next boot.
-4. Keeps the newest `{{ nextcloud_pg_dump_keep }}` dumps (default `3`) and prunes the rest.
+1. Creates `nextcloud_pg_dump_dir`, with mode `0700` and owner root.
+2. Installs `/usr/local/bin/nextcloud-pg-dump.sh`. The script runs `pg_dumpall` in `nextcloud_pg_dump_container` as the user in `POSTGRES_USER` of the container environment.
+3. Installs and enables `nextcloud-pg-dump.timer` at `nextcloud_pg_dump_oncalendar`, with `Persistent=true`. A run that the timer misses while the instance is stopped starts at the next boot.
+4. Keeps the newest `nextcloud_pg_dump_keep` dumps and deletes the others.
 
-The script writes to a `.partial` file and renames only after verifying the dump ends with
-Postgres' `dump complete` trailer, so a half-written dump is never published as a good one.
-`set -o pipefail` is load-bearing here: without it a failing `pg_dumpall` would still exit 0
-through `gzip`.
+The script writes to a `.partial` file. It renames the file only when the dump ends with the PostgreSQL `dump complete` line, so an incomplete dump never gets the final name. The script uses `set -o pipefail`. Without it, a failed `pg_dumpall` exits 0 through `gzip`.
+
+The daily DLM schedule must start after the timer, so that the snapshot holds the dump. The schedule is the `daily` entry of `next_cloud_backup_schedules` in `live/aws/management/nextcloud/variables.tf`.
 
 ## Requires
 
-- `become: true` (writes to `/var/backups`, `/usr/local/bin`, `/etc/systemd/system`).
-- Docker running, with the AIO database container up.
+- `become: true`. The role writes to `/var/backups`, `/usr/local/bin` and `/etc/systemd/system`.
+- Docker, with the AIO database container running.
 
 ## Variables
 
@@ -49,10 +34,12 @@ See [`defaults/main.yml`](defaults/main.yml).
 
 ## Verify
 
+Run these commands on the instance, in an SSM session, as root. Set `DUMP_DIR` to the value of `nextcloud_pg_dump_dir` first.
+
 ```sh
-systemctl list-timers nextcloud-pg-dump      # timer is scheduled
-systemctl start nextcloud-pg-dump.service    # force a run
-journalctl -u nextcloud-pg-dump -n 20        # should report the written path + size
-ls -lh /var/backups/nextcloud/               # non-empty pg-YYYY-MM-DD.sql.gz
-gzip -t /var/backups/nextcloud/pg-*.sql.gz   # gzip integrity
+systemctl list-timers nextcloud-pg-dump      # the timer has a next run
+systemctl start nextcloud-pg-dump.service    # start a run now
+journalctl -u nextcloud-pg-dump -n 20        # shows the path and size of the dump
+ls -lh "$DUMP_DIR"                           # a pg-YYYY-MM-DD.sql.gz that is not empty
+gzip -t "$DUMP_DIR"/pg-*.sql.gz              # the gzip files are intact
 ```

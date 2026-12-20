@@ -1,6 +1,6 @@
 # Hunt
 
-The `hunt` root owns the Hunt Host, a `t4g.medium` EC2 instance that runs DuckDB queries against the Corpus. The Hunt Host is disposable. It parses content that an attacker controls, so it has its own VPC and accepts no inbound connections. For the environment, see the [Honeynet README](../../../hetzner/honeynet/README.md). For the terms, see [CONTEXT.md](../../../hetzner/honeynet/CONTEXT.md).
+The `hunt` root owns the Hunt Host, an arm64 EC2 instance of `hunt_host_instance_type` that runs DuckDB queries against the Corpus. The Hunt Host is disposable. It parses content that an attacker controls, so it has its own VPC and accepts no inbound connections. For the environment, see the [Honeynet README](../../../hetzner/honeynet/README.md). For the terms, see [CONTEXT.md](../../../hetzner/honeynet/CONTEXT.md).
 
 | Item | Value |
 | --- | --- |
@@ -67,7 +67,7 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 
 ## Provisioning
 
-The `apply` workflow applies this root last. To provision the Hunt Host alone:
+The `apply` workflow applies this root last. To provision the Hunt Host alone, run these commands from the repository root:
 
 ```sh
 atmos workflow apply-hunt -f honeynet      # applies this root
@@ -110,6 +110,8 @@ A row in `session_techniques` is a hint that a session used a technique, not pro
 Cowrie writes each failed login in its own session, so a `threshold` row applies to a source address and its `session_id` is NULL. The patterns are in `session_technique_patterns` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The thresholds are the `corpus_views_brute_force_*` and `corpus_views_spray_min_usernames` values, and the ATT&CK release of the technique names is `corpus_views_attack_version`, in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). After a change to these values, run `configure-hunt`.
 
 ## Teardown
+
+From the repository root:
 
 ```sh
 atmos terraform destroy aws/honeynet/hunt -s honeynet

@@ -15,7 +15,7 @@ flowchart LR
         subgraph net["Network honeynet 10.20.0.0/24<br/>route 0.0.0.0/0 via 10.20.0.2"]
             hgw["Hetzner network gateway<br/>10.20.0.1"]
 
-            subgraph sensor["Sensor (cx23)<br/>public IPv4 + 10.20.0.2"]
+            subgraph sensor["Sensor<br/>public IPv4 + 10.20.0.2"]
                 direction TB
                 sshd_s["sshd :2222<br/>key only"]
                 subgraph nft["nftables (user data)"]
@@ -36,7 +36,7 @@ flowchart LR
                 end
             end
 
-            subgraph hp["honeypot-1 (cx23)<br/>10.20.0.11, no public IP"]
+            subgraph hp["honeypot-1<br/>10.20.0.11, no public IP"]
                 direction TB
                 cowrie["Cowrie<br/>SSH :2222, Telnet :2223"]
                 canary["OpenCanary<br/>FTP :2121, HTTP :8080<br/>MSSQL :1433, MySQL :3306<br/>TCP banner :445→4445"]
@@ -50,8 +50,8 @@ flowchart LR
 
     subgraph aws["AWS"]
         rolesanywhere["IAM Roles Anywhere<br/>trust anchor = Sensor CA<br/>writer role"]
-        corpus[("Corpus bucket<br/>source= / host= / dt=<br/>13 months")]
-        hunt["Hunt Host (t4g.medium)<br/>DuckDB, hunt command<br/>no inbound ports"]
+        corpus[("Corpus bucket<br/>source= / host= / dt=")]
+        hunt["Hunt Host<br/>DuckDB, hunt command<br/>no inbound ports"]
     end
 
     upstream["Allowlisted mirrors<br/>Ubuntu, Hetzner, Docker"]
@@ -116,7 +116,7 @@ Every packet between the internet and a Honeypot goes through the Sensor. The Ho
 | Honeypot apt and image pulls | Squid on `10.20.0.2:3128` | Allowlisted domains only. |
 | Operator SSH | Sensor `:2222`, then ProxyCommand to Honeypot `:22` | Key only, from `admin_cidrs`. |
 | Session Evidence | Honeypot Vector to Sensor Vector on `10.20.0.2:6000` | The Sensor forwards records from known sources and hosts only. |
-| Telemetry to the Corpus | Sensor Vector to S3 over HTTPS, with Roles Anywhere credentials | Gzip objects under `source=/host=/dt=`, kept 13 months. |
+| Telemetry to the Corpus | Sensor Vector to S3 over HTTPS, with Roles Anywhere credentials | Gzip objects under `source=/host=/dt=`. The [`corpus` lifecycle rule](../../aws/honeynet/corpus/README.md#resources) expires them. |
 | Honeypot time | timesyncd to chrony on Sensor `udp 123` | The Honeypot ignores time servers from DHCP. |
 | Hunt | Operator SSM session to the Hunt Host. DuckDB reads the Corpus over HTTPS. | Read only. The Hunt Host accepts no inbound connections. |
 
@@ -136,15 +136,17 @@ Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the 
 
 ## Terraform roots
 
-| Root | Stack component | Owns |
-| --- | --- | --- |
-| `bootstrap/` | `hetzner/honeynet/bootstrap` | The Hetzner SSH key and the Sensor public IPv4. It keeps its state locally. |
-| [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | The Corpus bucket and the Address Registry bucket |
-| [`live/aws/honeynet/sensor_writer/`](../../aws/honeynet/sensor_writer/README.md) | `aws/honeynet/sensor_writer` | The Sensor writer role and the Roles Anywhere trust anchor |
-| `network/` | `hetzner/honeynet/network` | The network `10.20.0.0/24` and its route to the Sensor |
-| `sensor/` | `hetzner/honeynet/sensor` | The Sensor, its firewall and the Log Volume |
-| `honeypots/` | `hetzner/honeynet/honeypots` | `honeypot-1` |
-| [`live/aws/honeynet/hunt/`](../../aws/honeynet/hunt/README.md) | `aws/honeynet/hunt` | The Hunt Host, its VPC and its scratch bucket |
+Each root except `bootstrap` keeps its state in `tf-state-scottishwidow-hetzner`. `bootstrap` keeps its state locally.
+
+| Root | Stack component | State key | Owns |
+| --- | --- | --- | --- |
+| `bootstrap/` | `hetzner/honeynet/bootstrap` | None | The Hetzner SSH key and the Sensor public IPv4 |
+| [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | `honeynet/corpus/terraform.tfstate` | The Corpus bucket and the Address Registry bucket |
+| [`live/aws/honeynet/sensor_writer/`](../../aws/honeynet/sensor_writer/README.md) | `aws/honeynet/sensor_writer` | `honeynet/sensor_writer/terraform.tfstate` | The Sensor writer role and the Roles Anywhere trust anchor |
+| `network/` | `hetzner/honeynet/network` | `honeynet/network/terraform.tfstate` | The network `10.20.0.0/24` and its route to the Sensor |
+| `sensor/` | `hetzner/honeynet/sensor` | `honeynet/sensor/terraform.tfstate` | The Sensor, its firewall and the Log Volume |
+| `honeypots/` | `hetzner/honeynet/honeypots` | `honeynet/honeypots/terraform.tfstate` | `honeypot-1` |
+| [`live/aws/honeynet/hunt/`](../../aws/honeynet/hunt/README.md) | `aws/honeynet/hunt` | `honeynet/hunt/terraform.tfstate` | The Hunt Host, its VPC and its scratch bucket |
 
 ## Workflows
 
@@ -164,7 +166,7 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 
 ## Provisioning
 
-Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet keeps its state in the bucket that `live/hetzner/bootstrap` creates.
+Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet keeps its state in the bucket that `live/hetzner/bootstrap` creates. Run the commands in this section and in [Teardown](#teardown) from the repository root.
 
 1. Create a key pair for the Honeynet only, at `~/.ssh/honeynet`. Do not use a key that is trusted elsewhere.
 2. Set `admin_cidrs` in `sensor/terraform.tfvars`. This file is not in Git.
@@ -205,9 +207,9 @@ To plan one root, run Atmos directly. The `sensor_writer` root reads `pki/ca.crt
 atmos terraform plan aws/honeynet/sensor_writer -s honeynet
 ```
 
-### Teardown
+## Teardown
 
-The `destroy` workflow removes `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap` in that order, then deletes `pki/`. It never destroys `corpus`, so the Corpus keeps 13 months of telemetry. The next `apply` generates a new CA, and Hetzner gives the Sensor a new address. `sensor_writer` puts that address in the writer role permission policy. See [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) and [ADR-0023](../../../docs/adr/0023-the-bootstrap-root-is-disposable-and-the-sensor-address-is-read-at-apply.md).
+The `destroy` workflow removes `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap` in that order, then deletes `pki/`. It never destroys `corpus`, so the Corpus keeps its telemetry. The next `apply` generates a new CA, and Hetzner gives the Sensor a new address. `sensor_writer` puts that address in the writer role permission policy. See [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) and [ADR-0023](../../../docs/adr/0023-the-bootstrap-root-is-disposable-and-the-sensor-address-is-read-at-apply.md).
 
 The workflow does not turn off delete protection. Do these steps by hand first:
 
@@ -228,7 +230,7 @@ The workflow does not turn off delete protection. Do these steps by hand first:
 
 ### Full teardown
 
-A full teardown deletes the Corpus, all retained telemetry and the Address Registry. This is not the normal procedure. [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) keeps `corpus` across a Teardown.
+A full teardown deletes the Corpus, all retained telemetry and the Address Registry. It is not part of a Teardown. [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) keeps `corpus` across a Teardown.
 
 `destroy-corpus` is the only workflow that destroys `corpus`. It needs no Hetzner resource and no `pki/`, so you can run it before or after a [Teardown](#teardown). Run each step in this order:
 

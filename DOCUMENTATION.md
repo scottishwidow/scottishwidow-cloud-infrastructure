@@ -2,6 +2,8 @@
 
 Rules that an agent **must** obey when it writes or changes documentation in this repository.
 
+Documentation states facts about the system as it is. A sentence is a fact when it stays true until the code changes. Documentation does not record deliberation, history or plans.
+
 ## Steps
 
 1. **Read the source.** Read the Terraform, Ansible, workflows and ADRs that the text describes. This step is complete when you can name the file behind each claim.
@@ -35,8 +37,8 @@ A relation inside one context belongs to that context's documents, not to `CONTE
 The code is the source of truth. A document that copies a value from the code goes stale when the code changes.
 
 - For a value that changes, such as a version, link to the file and key that hold it. Example: "the exact version in `version.constraint.require` of `atmos.yaml`".
-- Write what the code cannot tell: the reason, the order, the hidden dependency.
-- Describe the system as it is now. Write each sentence so that it stays true until the code changes. Leave out dates, plans, "today", "earlier", "this replaces", and references to PRs or issues.
+- Write what the code cannot tell: the order, the constraint, the hidden dependency. For the reason of a decision, link to its ADR.
+- Describe the system as it is. Leave out dates, plans, options that were rejected, "today", "earlier", "this replaces", and references to PRs or issues.
 
 ## Terms
 
@@ -58,7 +60,7 @@ The code is the source of truth. A document that copies a value from the code go
 - Show the Atmos workflow first, when one exists.
 - Use `atmos terraform` for a root that has a stack entry. Use plain `terraform` only for a root that has no stack entry.
 - Name the directory where the commands start.
-- To put a Terraform output in a shell variable, run `atmos terraform init <component> -s <stack>` first. Then run `atmos terraform output <component> -s <stack> --skip-init -- -raw <output>`. Without `--skip-init`, Atmos initializes a root that is not initialized and writes the init text to stdout, so the variable captures it. An init prompt then waits inside `$(...)`, where the operator cannot see it.
+- To put a Terraform output in a shell variable, run `atmos terraform init <component> -s <stack>` first. Then run `atmos terraform output <component> -s <stack> --skip-init -- -raw <output>`. Without `--skip-init`, Atmos initializes a root that is not initialized and writes the init text to stdout. The variable then captures that text, and an init prompt waits inside `$(...)`, where the operator cannot see it.
 
 ## ADRs
 
