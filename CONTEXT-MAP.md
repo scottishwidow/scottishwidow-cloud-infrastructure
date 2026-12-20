@@ -5,7 +5,8 @@
 - [Management](./live/aws/management/CONTEXT.md) — the `management` AWS environment:
   the Nextcloud instance, its Terraform, and the Ansible that configures it.
 - [Organization](./live/aws/organization/README.md) — the `organization` AWS environment:
-  the AWS Organization, its policy types, its trusted services and its Member accounts.
+  the AWS Organization, its policy types, its trusted services, its Member accounts, and the
+  IAM Identity Center access to each account.
   It has no `CONTEXT.md`. Its terms are in [Shared language](#shared-language).
 - [Honeynet](./live/hetzner/honeynet/CONTEXT.md) — the `honeynet` environment: Honeypots
   that attract attacks for Suricata to inspect, and the Corpus and Hunt Host that hunt the
