@@ -16,8 +16,8 @@ For the terms and the relations between the environments, see [CONTEXT-MAP.md](.
 
 ### Tools
 
-- Terraform 1.10 or later. The S3 backends use `use_lockfile`, which needs 1.10.
-- Atmos, at the exact version in `version.constraint.require` of `atmos.yaml`. Atmos stops on another version. The workflows run every environment in the correct order.
+- Terraform 1.10 or later, and earlier than 2.0. The S3 backends use `use_lockfile`, which needs 1.10. The exact constraint of each root is `required_version` in its `versions.tf`.
+- Atmos, at the exact version in `version.constraint.require` of `atmos.yaml`. Atmos stops on another version.
 - Ansible, to configure the hosts.
 - OpenSSL 3, for the Sensor CA of the Honeynet.
 
@@ -88,7 +88,7 @@ terraform apply
 
 ## Atmos
 
-Atmos orchestrates each root through a stack, in `atmos.yaml` and `stacks/`. Atmos workflows in `stacks/workflows/` own the apply and destroy order of each environment. Each workflow file has the name of its stack and sets that stack:
+Atmos orchestrates each root through a stack, in `atmos.yaml` and `stacks/`. Atmos workflows in `stacks/workflows/` own the apply and destroy order of an environment. Each workflow file has the name of its stack and sets that stack. Run Atmos from the repository root, where `atmos.yaml` is:
 
 ```sh
 atmos workflow <workflow> -f <stack>

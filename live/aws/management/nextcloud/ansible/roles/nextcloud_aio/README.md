@@ -1,34 +1,24 @@
 # `nextcloud_aio` role
 
-Brings up the **Nextcloud AIO mastercontainer** in its default **built-in-Apache**
-mode. The role does not select optional containers. The operator selects them in
-the AIO admin interface, and the mastercontainer keeps that choice in its volume.
-See [../../../../CONTEXT.md](../../../../CONTEXT.md) for the AIO / mastercontainer language and [ADR-0001](../../../../../../../docs/adr/0001-ansible-over-ssm.md) for the SSM transport.
+The role starts the Nextcloud AIO Mastercontainer in its default built-in Apache mode. The role selects no optional containers. The operator selects them in the AIO admin interface, and the Mastercontainer keeps that selection in its volume. For the terms, see [CONTEXT.md](../../../../CONTEXT.md). For the SSM transport, see [ADR-0001](../../../../../../../docs/adr/0001-ansible-over-ssm.md).
 
 ## What it does
 
-1. Asserts Docker Engine is present and reachable, failing clearly if not —
-   Docker is installed by `user_data` at first boot (`live/aws/management/nextcloud/user_data_next_cloud.sh`),
-   not by this role.
-2. Installs the Python Docker SDK (`python3-docker`) the `community.docker`
-   modules need on the host.
-3. Reconciles the `nextcloud/all-in-one` mastercontainer via
-   `community.docker.docker_container` — idempotent on re-run.
+1. Makes sure that Docker Engine is installed and reachable. If not, the role fails. `user_data` installs Docker at first boot, in `live/aws/management/nextcloud/user_data_next_cloud.sh`. This role does not install it.
+2. Installs the Python Docker SDK that the `community.docker` modules need on the host.
+3. Creates or updates the Mastercontainer with `community.docker.docker_container`. A second run changes nothing.
 
-The AIO admin interface (8080) is bound to **`127.0.0.1`**, so it is never
-internet-exposed.
+The AIO admin interface binds to `nextcloud_aio_admin_bind`, which is `127.0.0.1` by default. The interface is not open to the internet.
 
 ## Requires
 
-- `become: true` (apt install + Docker socket access).
-- The `community.docker` collection (pinned in `../../requirements.yml`).
+- `become: true`, for the apt install and the Docker socket.
+- The `community.docker` collection, pinned in `../../requirements.yml`.
 
 ## Variables
 
-See [`defaults/main.yml`](defaults/main.yml). The volume name
-`nextcloud_aio_mastercontainer` is hardcoded by AIO and must not be changed.
+See [`defaults/main.yml`](defaults/main.yml). AIO requires the volume name in `nextcloud_aio_config_volume`. Do not change it.
 
 ## Verify
 
-After running `playbooks/nextcloud-aio.yml`, port-forward 8080 over SSM and open
-the AIO setup page — see the [Ansible README](../../README.md#verify-the-aio-mastercontainer).
+After `playbooks/nextcloud-aio.yml`, forward port 8080 over SSM and open the AIO setup page. See [Verify the AIO mastercontainer](../../README.md#verify-the-aio-mastercontainer).

@@ -1,59 +1,61 @@
-# Nextcloud instance — Ansible (over SSM)
+# Nextcloud Ansible
 
-Standalone Ansible that configures the Nextcloud instance in the `management`
-environment. It reaches the host **only over AWS Systems Manager (SSM)** — there
-is no SSH key and no inbound port 22. See
-[ADR-0001](../../../../../docs/adr/0001-ansible-over-ssm.md) and [../../CONTEXT.md](../../CONTEXT.md).
+This directory holds the Ansible that configures the Nextcloud instance of the `management` environment. Ansible reaches the instance only through the SSM connection. There is no SSH key and no inbound port 22. See [ADR-0001](../../../../../docs/adr/0001-ansible-over-ssm.md). For the terms, see [CONTEXT.md](../../CONTEXT.md).
 
 ```text
 ansible/
-├── ansible.cfg                          # config (auto-loaded from this dir)
+├── ansible.cfg                          # configuration, loaded from this directory
 ├── requirements.yml                     # pinned collections
-├── collections/                         # installed collections (not in Git)
+├── collections/                         # installed collections, not in Git
 ├── inventory/
-│   ├── management.aws_ec2.yml           # dynamic inventory (discovers by tag)
-│   └── group_vars/nextcloud.yml         # aws_ssm connection wiring
+│   ├── management.aws_ec2.yml           # dynamic inventory, finds the instance by tag
+│   └── group_vars/nextcloud.yml         # SSM connection settings
 ├── roles/
-│   ├── nextcloud_aio/                   # AIO mastercontainer (base stack)
-│   ├── nextcloud_pg_dump/               # nightly escape-hatch pg_dumpall
+│   ├── nextcloud_aio/                   # AIO Mastercontainer
+│   ├── nextcloud_pg_dump/               # Escape-hatch dump
 │   └── system_swap/                     # swap file on the instance
 └── playbooks/
-    ├── ping.yml                         # SSM connectivity tracer
-    └── nextcloud-aio.yml                # swap, AIO mastercontainer, pg_dump
+    ├── ping.yml                         # SSM connection test
+    └── nextcloud-aio.yml                # swap, AIO Mastercontainer, Escape-hatch dump
 ```
 
-`group_vars/` sits next to the inventory file so Ansible loads it for the
-dynamically-discovered `nextcloud` group.
+`group_vars/` is next to the inventory file, so Ansible loads it for the `nextcloud` group that the dynamic inventory finds.
 
 ## Control-node prerequisites
 
-The control node is the operator's workstation (not the instance). It needs:
+The control node is the workstation of the operator, not the instance. It needs:
 
-- **AWS CLI v2** — <https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html>
-- **Session Manager plugin** — the `aws_ssm` connection plugin shells out to it.
-  <https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html>
-  Verify with `session-manager-plugin --version`.
-- **boto3 / botocore** — required by both the `aws_ec2` inventory plugin and the
-  `aws_ssm` connection plugin. Install into the **same** Python environment that
-  runs Ansible, e.g. `pip install boto3 botocore`.
-- **Ansible collections** — install the pinned set. Run the command in this
-  directory. `ansible.cfg` sets `collections_path` to `./collections`, so
-  Ansible loads the pinned versions and not the collections of the `ansible`
-  package:
+- [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html).
+- The [Session Manager plugin](https://docs.aws.amazon.com/systems-manager/latest/userguide/session-manager-working-with-install-plugin.html). The SSM connection runs it. To verify, run `session-manager-plugin --version`.
+- `boto3` and `botocore`, in the Python environment that runs Ansible. The `aws_ec2` inventory plugin and the SSM connection need them. Example: `pip install boto3 botocore`.
+- The pinned Ansible collections. `ansible.cfg` sets `collections_path` to `./collections`, so Ansible loads the pinned versions and not the collections of the `ansible` package. Run the command in this directory:
 
   ```sh
   ansible-galaxy collection install -r requirements.yml
   ```
 
-- **AWS credentials** with:
-  - `ec2:DescribeInstances` (dynamic inventory discovery), and
-  - `s3:PutObject` / `s3:GetObject` / `s3:DeleteObject` on the scratch bucket.
+- AWS credentials with:
+  - `ec2:DescribeInstances`, for the dynamic inventory.
+  - `s3:PutObject`, `s3:GetObject` and `s3:DeleteObject` on the Scratch bucket.
 
-  The instance role needs **no** S3 permissions — only the control node's
-  credentials touch the bucket (presigned URLs are generated here). See ADR-0001.
+  The instance role needs no S3 permission. The control node makes the presigned URLs, so only its credentials use the bucket. See ADR-0001.
 
-Provide credentials the usual way (`AWS_PROFILE`, env vars, or
-`~/.aws/credentials`); the plugins read the ambient AWS configuration.
+The plugins read the usual AWS configuration: `AWS_PROFILE`, environment variables, or `~/.aws/credentials`.
+
+## Playbooks
+
+| Playbook | Does |
+| --- | --- |
+| `nextcloud-aio.yml` | Runs the roles below, in this order |
+| `ping.yml` | Tests the tag discovery, the SSM connection and the file transfer through the Scratch bucket |
+
+The roles of `nextcloud-aio.yml`:
+
+1. [`system_swap`](roles/system_swap/README.md): the swap file
+2. [`nextcloud_aio`](roles/nextcloud_aio/README.md): the AIO Mastercontainer
+3. [`nextcloud_pg_dump`](roles/nextcloud_pg_dump/README.md): the Escape-hatch dump
+
+A second run changes nothing.
 
 ## Configure
 
@@ -63,20 +65,11 @@ Run the `configure` workflow from the repository root:
 atmos workflow configure -f aws-management
 ```
 
-The workflow exports `SSM_SCRATCH_BUCKET` and `AWS_REGION` from the `nextcloud`
-outputs, installs the pinned collections, then runs `playbooks/nextcloud-aio.yml`.
-The playbook runs these roles, in this order:
-
-1. [`system_swap`](roles/system_swap/README.md): the swap file
-2. [`nextcloud_aio`](roles/nextcloud_aio/README.md): the AIO mastercontainer
-3. [`nextcloud_pg_dump`](roles/nextcloud_pg_dump/README.md): the Escape-hatch dump
-
-A second run is idempotent.
+The workflow exports `SSM_SCRATCH_BUCKET` and `AWS_REGION` from the `nextcloud` outputs, installs the pinned collections, then runs `playbooks/nextcloud-aio.yml`.
 
 ## Run a playbook by hand
 
-To run `ping.yml` or another playbook without the workflow, export the scratch
-bucket first. Start in the repository root:
+To run `ping.yml` or another playbook without the workflow, export the Scratch bucket first. Start in the repository root:
 
 ```sh
 atmos terraform init aws/management/nextcloud -s aws-management
@@ -90,28 +83,23 @@ ansible-inventory --graph          # the inventory finds the instance by tag
 ansible-playbook playbooks/ping.yml
 ```
 
-A `pong` from `ping.yml` confirms the tag discovery, the SSM channel and the
-module transfer through the scratch bucket.
+A `pong` from `ping.yml` shows that the tag discovery, the SSM connection and the file transfer work.
 
 ## Verify the AIO mastercontainer
 
-The admin interface is bound to localhost on the instance, so reach it with an
-SSM **port-forward** — no public exposure, no SSH:
+The admin interface binds to localhost on the instance. To reach it, forward a port over SSM. Start in any directory:
 
 ```sh
-# Discover the instance by tag (same key the inventory uses):
+# Find the instance by the tag that the inventory uses:
 INSTANCE_ID=$(aws ec2 describe-instances \
   --filters Name=tag:Name,Values=nextcloud Name=instance-state-name,Values=running \
   --query 'Reservations[].Instances[].InstanceId' --output text)
 
-# Forward local 8080 -> instance 8080 over SSM (leave this running):
+# Forward local port 8080 to port 8080 on the instance. Keep it running:
 aws ssm start-session \
   --target "$INSTANCE_ID" \
   --document-name AWS-StartPortForwardingSession \
   --parameters '{"portNumber":["8080"],"localPortNumber":["8080"]}'
 ```
 
-Then open <https://localhost:8080> in a browser. AIO serves the admin interface
-over HTTPS with a self-signed certificate, so accept the browser warning; the
-**AIO setup page** (showing the initial admin password) confirms the
-mastercontainer is up.
+Then open <https://localhost:8080>. AIO serves the admin interface over HTTPS with a self-signed certificate, so accept the browser warning. The AIO setup page shows the initial admin password. The page shows that the Mastercontainer runs.

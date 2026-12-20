@@ -1,57 +1,39 @@
 # Management
 
-The `management` AWS environment. It hosts one self-managed EC2 instance — the
-**Nextcloud instance** — and contains the Terraform that provisions it and the
-standalone Ansible that configures it. For the roots and the procedures, see
-[README.md](./README.md).
+The `management` AWS environment. It holds the Nextcloud instance, the Terraform that provisions it, and the Ansible that configures it. For the roots and the procedures, see [README.md](./README.md).
 
 ## Language
 
 **Nextcloud instance**:
-The single EC2 host (Graviton/arm64, `t4g.small`) that runs Nextcloud. Tagged
-`Name=nextcloud`, reachable only via SSM.
-_Avoid_: server, box, VM (in docs/code).
+The single arm64 EC2 host that runs Nextcloud. It has the tag `Name=nextcloud`. The only transport to it is the SSM connection.
+_Avoid_: Server, box, VM
 
 **Nextcloud AIO**:
-Nextcloud's All-in-One distribution. Not one container — a stack (Apache,
-Nextcloud/PHP-FPM, PostgreSQL, Redis) orchestrated by a single **mastercontainer**.
-_Avoid_: "Nextcloud" alone when you mean the whole AIO stack.
+The All-in-One distribution of Nextcloud. It is a stack of containers (Apache, Nextcloud with PHP-FPM, PostgreSQL, Redis) that one Mastercontainer manages.
+_Avoid_: "Nextcloud" alone, for the whole AIO stack
 
 **Mastercontainer**:
-The `nextcloud/all-in-one` container that manages the rest of the AIO stack via
-the Docker socket and serves the AIO admin interface on port 8080.
+The `nextcloud/all-in-one` container that manages the rest of the AIO stack through the Docker socket. It serves the AIO admin interface on port 8080.
 
 **Control node**:
-The machine that runs Ansible — here, the operator's local workstation. Not the
-Nextcloud instance.
-_Avoid_: controller, runner.
+The machine that runs Ansible: the workstation of the operator. It is not the Nextcloud instance.
+_Avoid_: Controller, runner
 
 **Scratch bucket**:
-The S3 bucket the `amazon.aws.aws_ssm` connection plugin uses as a file-transfer
-side-channel (module `.py` files move through it via presigned URLs). Transient
-contents; lifecycle-expired.
-_Avoid_: state bucket (that is the separate Terraform backend bucket).
+The S3 bucket that the SSM connection uses to move files to the instance through presigned URLs. Its objects expire.
+_Avoid_: State bucket, which is the Terraform backend bucket
 
 **SSM connection**:
-The `amazon.aws.aws_ssm` Ansible connection plugin. The only transport to the
-instance — no SSH, no inbound 22. See ADR-0001.
+The `amazon.aws.aws_ssm` Ansible connection plugin. It is the only transport to the instance. There is no SSH and no inbound port 22.
 
 **Public address**:
-An Elastic IP (the ec2-instance module's `create_eip`) gives the instance a stable
-address that survives the instance replacement triggered by `user_data` edits. The data plane
-is world-facing: the security group opens 80/443 to `0.0.0.0/0` so AIO can serve
-clients and complete Let's Encrypt HTTP-01 validation. The control plane stays
-SSM-only.
-_Avoid_: confusing this with the auto-assigned public IP (not durable).
+The Elastic IP of the instance. It stays when a `user_data` change replaces the instance. The security group opens ports 80 and 443 to the internet for clients and for Let's Encrypt HTTP-01 validation. The admin interface and the control plane stay on SSM.
+_Avoid_: The auto-assigned public IP, which changes with the instance
 
 **Backup policy**:
-The DLM policy that takes nightly EBS snapshots of the Nextcloud instance. All
-Nextcloud state is on the one root volume, so one snapshot holds the database and the
-files at the same instant. The snapshot is the restore path. See ADR-0003.
-_Avoid_: "backup" alone when you mean the Escape-hatch dump.
+The DLM policy that takes nightly EBS snapshots of the Nextcloud instance. All Nextcloud state is on the root volume, so one snapshot holds the database and the files at the same instant. The snapshot is the restore path.
+_Avoid_: "Backup" alone, for the Escape-hatch dump
 
 **Escape-hatch dump**:
-The nightly `pg_dumpall` that the `nextcloud_pg_dump` role writes to the root disk.
-It is not a restore path. Use it only for a corrupt Postgres cluster that does not
-replay its WAL. See the [`nextcloud_pg_dump` role](./nextcloud/ansible/roles/nextcloud_pg_dump/README.md).
-_Avoid_: "the backup", or treating it as equal to the snapshot.
+The nightly `pg_dumpall` that the [`nextcloud_pg_dump` role](./nextcloud/ansible/roles/nextcloud_pg_dump/README.md) writes to the root volume. It is not a restore path.
+_Avoid_: "The backup", or a restore path equal to the snapshot

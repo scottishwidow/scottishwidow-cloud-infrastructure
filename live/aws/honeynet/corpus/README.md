@@ -16,13 +16,13 @@ The `corpus` root owns the Corpus, the S3 bucket that keeps Honeynet telemetry. 
 | `corpus` | The Corpus bucket `<corpus_bucket_prefix>-<account-id>-<region>-an`. It is versioned, encrypted with SSE-S3, blocks public access and denies insecure transport. |
 | `address_registry` | The Address Registry bucket `<address_registry_bucket_prefix>-<account-id>-<region>-an`. It has the same protections as the Corpus bucket. Each Registry Release is one Parquet file under its month prefix. |
 
-The lifecycle rule:
+The lifecycle rule uses these variables of `variables.tf`:
 
-- Expires an object after `corpus_retention_days` (default 396 days, 13 months).
-- Expires a non-current version after `corpus_noncurrent_version_retention_days` (default 30 days).
-- Aborts an incomplete multipart upload after `corpus_abort_incomplete_multipart_upload_days` (default 7 days).
+- It expires an object after `corpus_retention_days`.
+- It expires a non-current version after `corpus_noncurrent_version_retention_days`.
+- It aborts an incomplete multipart upload after `corpus_abort_incomplete_multipart_upload_days`.
 
-The Address Registry lifecycle rule does not expire current objects, because DB-IP removes a Registry Release after about 60 days. It expires a non-current version after `address_registry_noncurrent_version_retention_days` (default 30 days), and aborts an incomplete multipart upload after `corpus_abort_incomplete_multipart_upload_days`.
+The Address Registry lifecycle rule does not expire current objects, because DB-IP removes a Registry Release after about 60 days. It expires a non-current version after `address_registry_noncurrent_version_retention_days`, and aborts an incomplete multipart upload after `corpus_abort_incomplete_multipart_upload_days`.
 
 ## Access
 
@@ -40,7 +40,7 @@ This root reads no Hetzner resource and no file outside its directory. You can p
 
 ## Operation
 
-Plan this root alone:
+From the repository root, plan this root alone:
 
 ```sh
 atmos terraform plan aws/honeynet/corpus -s honeynet

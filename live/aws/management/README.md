@@ -1,6 +1,6 @@
 # Management
 
-The Management environment is the `management` AWS environment. It hosts the Nextcloud instance, a `t4g.small` EC2 instance that runs Nextcloud AIO. Ansible configures it over SSM only. For the terms, see [CONTEXT.md](./CONTEXT.md).
+The Management environment is the `management` AWS environment. It hosts the Nextcloud instance, an arm64 EC2 instance that runs Nextcloud AIO. The instance type is `next_cloud_instance_type` in `nextcloud/variables.tf`. Ansible configures it over SSM only. For the terms, see [CONTEXT.md](./CONTEXT.md).
 
 ## Terraform roots
 
@@ -32,7 +32,7 @@ There is no `destroy` and no `verify` workflow.
 
 ## Provisioning
 
-Do the [prerequisites](../../../README.md#prerequisites) first.
+Do the [prerequisites](../../../README.md#prerequisites) first. Run the commands in this section from the repository root.
 
 1. Install the control-node prerequisites in [the Ansible README](./nextcloud/ansible/README.md#control-node-prerequisites).
 2. Set `domain` in `nextcloud/secret.auto.tfvars`. Set the variables that have no default in `dns/variables.tf` in `dns/secret.auto.tfvars`. Git does not keep these files.
@@ -56,14 +56,23 @@ To plan one root, run Atmos directly:
 atmos terraform plan aws/management/nextcloud -s aws-management
 ```
 
+## Teardown
+
+There is no Teardown procedure. The `dns` root must not be destroyed. See [Rules](#rules).
+
+## Operation
+
+- To run a playbook without the `configure` workflow, see [Run a playbook by hand](./nextcloud/ansible/README.md#run-a-playbook-by-hand).
+- To open the AIO admin interface, see [Verify the AIO mastercontainer](./nextcloud/ansible/README.md#verify-the-aio-mastercontainer).
+
 ## Rules
 
 - The only transport to the instance is SSM. There is no SSH key and no inbound port 22.
 - A change to `user_data` replaces the instance. The Elastic IP stays.
 - The backup policy takes nightly EBS snapshots of the instance. The snapshot is the restore path. The `pg_dumpall` escape-hatch dump is not.
-- The Route 53 Registrar created the hosted zone, and the domain registration holds its name servers. Do not destroy the `dns` root.
+- The domain registration in Route 53 Registrar holds the name servers of the hosted zone. Do not destroy the `dns` root.
 - Certbot on the home Nextcloud owns the `_acme-challenge` TXT record. Do not declare it in `dns`.
-- Do not initialize a root on the retired key `mgmt/terraform.tfstate`. It belonged to the old parent root and has no managed resources. Keep the key and its object versions as recovery history.
+- The key `mgmt/terraform.tfstate` holds no managed resources. No root uses it. Do not initialize a root on it. Keep the key and its object versions for recovery.
 
 ## Decisions
 

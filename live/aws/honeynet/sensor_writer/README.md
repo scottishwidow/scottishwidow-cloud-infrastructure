@@ -21,7 +21,7 @@ The `sensor_writer` root owns the credential path that lets the Sensor write to 
 - The trust policy accepts only a session from the Sensor trust anchor, for a certificate with the common name `sensor_certificate_common_name`.
 - The permission policy allows only `s3:PutObject` and `s3:AbortMultipartUpload` on the Corpus objects. The Sensor cannot read, list or delete.
 - The permission policy denies every S3 action from an address other than the Sensor primary IPv4. Roles Anywhere does not send `aws:SourceIp` to the trust policy, so this limit is in the permission policy.
-- One session lives for `sensor_writer_session_duration_seconds` (default 3600).
+- One session lives for `sensor_writer_session_duration_seconds` seconds.
 
 ## Inputs read at plan
 
@@ -42,7 +42,7 @@ Thus `bootstrap` and `pki/` must exist before you plan or apply this root.
 
 ## Operation
 
-Plan this root alone:
+From the repository root, plan this root alone:
 
 ```sh
 atmos terraform plan aws/honeynet/sensor_writer -s honeynet
