@@ -10,10 +10,3 @@ data "aws_identitystore_group" "administrators" {
     }
   }
 }
-
-data "aws_ssoadmin_permission_set" "imported" {
-  for_each = local.permission_sets
-
-  instance_arn = local.instance_arn
-  name         = each.key
-}
