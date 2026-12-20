@@ -43,6 +43,14 @@ repos:
       - id: yamllint
         exclude: ^\.claude/
 
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: 580f4ecf88124e8226fb96231fe92f115d14b339  # frozen: v0.17.8
+    hooks:
+      - id: ruff-check
+        files: ^live/hetzner/honeynet/ansible/tests/
+      - id: ruff-format
+        files: ^live/hetzner/honeynet/ansible/tests/
+
   - repo: https://github.com/ansible/ansible-lint
     rev: b74fb6f73d234bf92672372cb1c10768e4018d16  # frozen: v26.11.0
     hooks:

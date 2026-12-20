@@ -19,6 +19,7 @@ For the terms and the relations between the environments, see [CONTEXT-MAP.md](.
 - Terraform 1.10 or later, and earlier than 2.0. The S3 backends use `use_lockfile`, which needs 1.10. The exact constraint of each root is `required_version` in its `versions.tf`.
 - Atmos, at the exact version in `version.constraint.require` of `atmos.yaml`. Atmos stops on another version.
 - Ansible, to configure the hosts.
+- uv, to run the pytest checks of the Honeynet. It installs the Python version in `.python-version` and the packages in `uv.lock` of `live/hetzner/honeynet/ansible`.
 - OpenSSL 3, for the Sensor CA of the Honeynet.
 
 ### AWS credentials
