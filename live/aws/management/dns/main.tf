@@ -33,7 +33,7 @@ module "zone" {
 
 module "home_next_cloud_certbot" {
   source  = "terraform-aws-modules/iam/aws//modules/iam-user"
-  version = "6.11.3"
+  version = "6.12.0"
 
   name = var.home_next_cloud_certbot_user_name
 
