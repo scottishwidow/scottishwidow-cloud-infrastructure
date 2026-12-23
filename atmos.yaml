@@ -2,7 +2,7 @@ base_path: "."
 
 version:
   constraint:
-    require: "1.234.1"
+    require: "1.236.0"
     enforcement: fatal
     message: "This repository requires the exact Atmos version in version.constraint.require of atmos.yaml."
 
