@@ -38,13 +38,13 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 | Playbook | Does |
 | --- | --- |
 | `site.yml` | Runs the `duckdb` and `corpus_views` roles |
-| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the verification run gives no T1497.001 row, that `honeypot_sessions` counts one download and one sinkholed download in that session, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
+| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the verification run gives no T1497.001 row, that `honeypot_sessions` counts one fetch command, one download and one sinkholed download in that session, that `fetch_command_count` gives the expected count for sample inputs, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
 | `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../hetzner/honeynet/README.md#address-registry-refresh). |
 
 | Role | Does |
 | --- | --- |
 | `duckdb` | Installs the DuckDB CLI and the `httpfs` and `aws` extensions with pinned checksums, writes the session file with one secret for the Corpus and one for the Address Registry, and installs the `hunt` command |
-| `corpus_views` | Creates the normalising views and the `address_owner` macro in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
+| `corpus_views` | Creates the normalising views and the `address_owner` and `fetch_command_count` macros in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
 
 The database holds views only. Every query reads the Corpus over S3, so a rewritten view runs again over all stored records with no reprocessing.
 
@@ -54,8 +54,8 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | `suricata_records`, `suricata_events`, `suricata_alerts`, `suricata_flows` | Suricata EVE records. `suricata_alerts.mitre_technique_ids` holds the ATT&CK technique IDs from the rule metadata. |
 | `cowrie_records`, `cowrie_events` | Cowrie records. `cowrie_events.sinkholed` is true for a download that the Sinkhole answered. |
 | `opencanary_records`, `opencanary_events` | OpenCanary records |
-| `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary. `input_events` counts the commands of a Cowrie session. `download_events` counts its download events, successful and failed. `sinkholed_downloads` counts the downloads that the Sinkhole answered. A fetch command with no download event can mean that the client closed the session before Cowrie started the fetch. The three counts are NULL for OpenCanary. |
-| `flow_sessions` | Suricata flows joined to Honeypot sessions, with `input_events`, `download_events` and `sinkholed_downloads` of the session |
+| `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary. `input_events` counts the commands of a Cowrie session. `fetch_commands` counts the `wget`, `curl`, `tftp` and `ftpget` commands in its input that have a URL, address or host name. `download_events` counts its download events, successful and failed. `sinkholed_downloads` counts the downloads that the Sinkhole answered. The four counts are NULL for OpenCanary. See [Fetch attempts](#fetch-attempts). |
+| `flow_sessions` | Suricata flows joined to Honeypot sessions, with `input_events`, `fetch_commands`, `download_events` and `sinkholed_downloads` of the session |
 | `alert_sessions` | One row for each Suricata alert, with its flow and Honeypot session. The join is on `host`, `flow_id` and `dt`, not on time. `flow_recorded` is false when the flow record is not in the same `dt` as the alert. This includes a flow that has not ended yet and a flow that ends on the next UTC date. When `flow_recorded` is true and `source` is NULL, no Honeypot session matches the flow. |
 | `corpus_coverage` | One row for each `source`, `host` and `dt`, with the first and last event time and the record count |
 | `address_registry` | The IPv4 ranges of the pinned Registry Release, with `asn`, `as_organisation` and `country_code` |
@@ -96,6 +96,24 @@ The Honeynet `verify` workflow writes its own traffic into the Corpus, and the C
 The Sinkhole returns one fixed body to every HTTP and HTTPS request, so all the downloads that it answered have one `shasum`. To group downloads by payload, add `WHERE NOT sinkholed`. The Sinkhole answers ports 80 and 443 only, so a loader that uses a different port gives a `cowrie.session.file_download.failed` record.
 
 The owner columns come from the pinned Registry Release, not from the event date. An IPv6 address gives NULL. `country_code` is where the range is located, not where the AS is registered. To add the owner to another view, join `address_registry` on `address_owner(<address>) >= ip_from` with an `ASOF LEFT JOIN`.
+
+### Fetch attempts
+
+Cowrie can run a fetch command and write no download event. The causes are in [Cowrie fetches](../../../hetzner/honeynet/README.md#cowrie-fetches). To list the sessions with a fetch command and no download event:
+
+```sql
+SELECT dt, host, session_id, src_ip, session_start, input_events, fetch_commands
+FROM honeypot_sessions
+WHERE dt >= current_date - 7
+    AND fetch_commands > 0
+    AND download_events = 0
+    AND NOT verification
+ORDER BY session_start;
+```
+
+`fetch_commands` counts text, not executions. In `wget <url> || curl <url>` it counts two commands, also when the first one succeeds. Cowrie writes the command of `sh -c` as a second input, so that command counts twice.
+
+Cowrie also writes a `cowrie.session.file_download` event with no `url` when a session writes a file through a redirect. `download_events` counts this event, so the query does not list a session that has a skipped fetch and such a file.
 
 ### ATT&CK techniques
 

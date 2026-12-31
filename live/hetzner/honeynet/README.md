@@ -265,6 +265,22 @@ A full teardown deletes the Corpus, all retained telemetry and the Address Regis
   Then run `atmos workflow configure -f honeynet` and `atmos workflow verify -f honeynet`. `verify` fails when a local rule does not load. To count the alerts, query `hunt_rule_hits` on the Hunt Host.
 - **Hunt.** To start, run or stop the Hunt Host on its own, see the [`hunt` README](../../aws/honeynet/hunt/README.md).
 
+### Cowrie fetches
+
+Cowrie writes a `cowrie.session.file_download` or `cowrie.session.file_download.failed` event when it starts a fetch. In these cases it starts no fetch:
+
+| Case | Result |
+| --- | --- |
+| More requests to one host in 60 seconds than `cowrie_fetch_rate_limit_requests` in [`roles/cowrie/defaults/main.yml`](./ansible/roles/cowrie/defaults/main.yml) | Cowrie simulates a timeout. The limit is for each command and applies to all sessions together. |
+| A host name that does not resolve, or an address that is not public | Cowrie simulates a DNS failure. |
+| An option that the Cowrie `wget` or `curl` does not know, for example `curl -k`, `curl -f` or `wget --no-check-certificate` | The command stops with a usage error. This is a [Cowrie limitation](https://github.com/cowrie/cowrie/pull/40862). |
+| `wget -O` with a path in a directory that does not exist | The command stops with an error. |
+| A command after `nohup` | Cowrie versions before 3.1.13 do not run the command. This is a [Cowrie limitation](https://github.com/cowrie/cowrie/blob/v3.1.12/src/cowrie/commands/nohup.py). |
+
+Cowrie versions before 3.1.13 write no download event in the first two cases. Later versions write a `cowrie.session.file_download.failed` event with an `error` field.
+
+To find these sessions, see [Fetch attempts](../../aws/honeynet/hunt/README.md#fetch-attempts).
+
 ### Address Registry refresh
 
 The Hunt views read one pinned Registry Release. The pins are the `corpus_views_address_registry_*` values in [`roles/corpus_views/defaults/main.yml`](../../aws/honeynet/hunt/ansible/roles/corpus_views/defaults/main.yml). DB-IP keeps only the current and the previous month online, so upload a month before it goes offline. The `corpus` root must exist. The Honeynet and the Hunt Host need not exist.

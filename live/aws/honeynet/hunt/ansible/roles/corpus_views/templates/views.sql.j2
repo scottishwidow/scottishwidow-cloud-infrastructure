@@ -371,6 +371,8 @@ SELECT
 FROM opencanary_records
 ) AS event;
 
+{% include 'fetch_command_count.sql.j2' %}
+
 -- A Honeypot session is one connection from an attacker to a Honeypot, for each
 -- dt partition it has records in. Cowrie names its sessions. OpenCanary does
 -- not, so its session is one source address and port.
@@ -387,8 +389,11 @@ SELECT
     max(event_time) AS session_end,
     count(*) AS records,
     count(*) FILTER (WHERE event_id = 'cowrie.command.input') AS input_events,
-    -- Cowrie writes a download event only when it starts the fetch. A client that closes
-    -- the session first leaves a fetch command with no download event.
+    -- Cowrie can refuse or skip a fetch and write no download event. Then fetch_commands is
+    -- the only sign of the attempt.
+    CAST(coalesce(
+        sum(fetch_command_count(input)) FILTER (WHERE event_id = 'cowrie.command.input'), 0
+    ) AS BIGINT) AS fetch_commands,
     count(*) FILTER (
         WHERE event_id IN ('cowrie.session.file_download', 'cowrie.session.file_download.failed')
     ) AS download_events,
@@ -415,6 +420,7 @@ SELECT
     max(event_time) AS session_end,
     count(*) AS records,
     CAST(NULL AS BIGINT) AS input_events,
+    CAST(NULL AS BIGINT) AS fetch_commands,
     CAST(NULL AS BIGINT) AS download_events,
     CAST(NULL AS BIGINT) AS sinkholed_downloads,
     host,
@@ -460,6 +466,7 @@ SELECT
     session.session_end,
     session.records AS session_records,
     session.input_events,
+    session.fetch_commands,
     session.download_events,
     session.sinkholed_downloads,
     session.host,
