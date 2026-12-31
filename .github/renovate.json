@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
-  "enabledManagers": ["terraform", "ansible-galaxy", "github-actions", "custom.regex"],
+  "enabledManagers": ["terraform", "ansible-galaxy", "github-actions", "pep621", "custom.regex"],
   "lockFileMaintenance": {
     "enabled": false
   },

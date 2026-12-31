@@ -97,7 +97,7 @@ workflows:
         command: ansible-playbook playbooks/site.yml
 
   verify:
-    description: Run verify.yml against the Sensor and the Honeypots.
+    description: Run verify.yml against the Sensor and the Honeypots, then the pytest checks of the path from the Sensor to the Corpus.
     stack: honeynet
     working_directory: .
     steps:
@@ -106,6 +106,10 @@ workflows:
         type: shell
         working_directory: live/hetzner/honeynet/ansible
         command: ansible-playbook playbooks/verify.yml
+      - name: verify-corpus-path
+        type: shell
+        working_directory: live/hetzner/honeynet/ansible
+        command: uv run --locked pytest
 
   apply-hunt:
     description: Apply the hunt root alone.
