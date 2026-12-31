@@ -9,6 +9,9 @@ kernel_build_string = {{ honeypot_persona.kernel_build_string }}
 hardware_platform = x86_64
 operating_system = GNU/Linux
 ssh_version = {{ honeypot_persona.ssh_client_version }}
+{% for command in cowrie_fetch_commands %}
+{{ command }}_rate_limit_requests = {{ cowrie_fetch_rate_limit_requests }}
+{% endfor %}
 
 [ssh]
 enabled = true
