@@ -33,4 +33,4 @@ usbmux:x:113:46:usbmux daemon,,,:/var/lib/usbmux:/usr/sbin/nologin
 mysql:x:114:120:MySQL Server,,,:/nonexistent:/bin/false
 ftp:x:115:121:ftp daemon,,,:/srv/ftp:/usr/sbin/nologin
 lxd:x:999:100::/var/snap/lxd/common/lxd:/bin/false
-deploy:x:1000:1000:,,,:/home/deploy:/bin/bash
+{{ honeypot_persona.admin_username }}:x:1000:1000:,,,:/home/{{ honeypot_persona.admin_username }}:/bin/bash

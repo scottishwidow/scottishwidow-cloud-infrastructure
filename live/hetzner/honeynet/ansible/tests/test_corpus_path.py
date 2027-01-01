@@ -10,9 +10,9 @@ import pytest
 import yaml
 from botocore.exceptions import ClientError
 from cryptography import x509
+from polling import poll
 
 REMOTE_SCRIPTS = Path(__file__).resolve().parent / "remote"
-EVE_CANARY_SCRIPT = REMOTE_SCRIPTS / "eve_canary.py"
 SNTP_OFFSET_SCRIPT = REMOTE_SCRIPTS / "sntp_offset.py"
 SESSION_EVIDENCE_SCRIPT = REMOTE_SCRIPTS / "session_evidence.py"
 VECTOR_CONFIG = "/etc/vector/vector.yaml"
@@ -20,7 +20,6 @@ MAXIMUM_CLOCK_SKEW_SECONDS = 1
 SYNCHRONISED_STRATA = range(1, 16)
 SESSION_LOG_TIMEOUT_SECONDS = 60
 SESSION_LOG_POLL_SECONDS = 5
-EVE_LOG = "/var/log/suricata/eve.json"
 EVE_TIMEOUT_SECONDS = 60
 EVE_POLL_SECONDS = 5
 VECTOR_BUFFER_WAIT_SECONDS = 15
@@ -30,18 +29,6 @@ CORPUS_POLL_SECONDS = 5
 
 def certificate_expiry(pem):
     return x509.load_pem_x509_certificate(pem).not_valid_after_utc
-
-
-def poll(check, timeout, interval, failure_message):
-    __tracebackhide__ = True
-    deadline = time.monotonic() + timeout
-    while True:
-        result = check()
-        if result:
-            return result
-        if time.monotonic() >= deadline:
-            pytest.fail(failure_message)
-        time.sleep(interval)
 
 
 def request_session_with_certificate(signing_helper, certificate, ansible_vars):
@@ -69,18 +56,6 @@ def request_session_with_certificate(signing_helper, certificate, ansible_vars):
         check=False,
     )
     return completed.returncode, completed.stderr.strip()
-
-
-def read_canary_event(host, offset, workstation_ip, sid):
-    result = host.run(
-        "python3 -c %s %s %s %s %s",
-        EVE_CANARY_SCRIPT.read_text(),
-        EVE_LOG,
-        str(offset),
-        workstation_ip,
-        str(sid),
-    )
-    return json.loads(result.stdout) if result.rc == 0 and result.stdout.strip() else None
 
 
 def read_session_record(honeypot, source, log_path, nonce):
@@ -242,9 +217,16 @@ def test_sensor_vector_buffers_on_disk(host):
 
 @pytest.mark.timeout(400)
 def test_canary_reaches_corpus_after_vector_crash(
-    host, ansible_vars, operator_s3, workstation_ip, run_in_cowrie, flush_vector, vector_cut_off
+    host,
+    ansible_vars,
+    operator_s3,
+    workstation_ip,
+    run_in_cowrie,
+    read_canary_event,
+    eve_offset,
+    flush_vector,
+    vector_cut_off,
 ):
-    eve_offset = int(host.check_output("stat --format %%s %s", EVE_LOG))
     since = datetime.fromtimestamp(int(host.check_output("date +%s")), UTC)
     canary = ansible_vars["suricata_canary_rules"]["alert"]
     nonce = f"corpus-{uuid.uuid4().hex}"
@@ -252,10 +234,10 @@ def test_canary_reaches_corpus_after_vector_crash(
     run_in_cowrie(f"echo {canary['content']} {nonce}")
 
     event = poll(
-        lambda: read_canary_event(host, eve_offset, workstation_ip, canary["sid"]),
+        lambda: read_canary_event(eve_offset, canary["sid"], "allowed"),
         EVE_TIMEOUT_SECONDS,
         EVE_POLL_SECONDS,
-        f"no alert with SID {canary['sid']} from {workstation_ip} in {EVE_LOG} "
+        f"no alert with SID {canary['sid']} from {workstation_ip} in the EVE log "
         f"after {EVE_TIMEOUT_SECONDS} s",
     )
 

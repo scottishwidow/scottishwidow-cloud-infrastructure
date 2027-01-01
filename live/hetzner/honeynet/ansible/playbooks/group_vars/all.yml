@@ -11,8 +11,9 @@ verify_cowrie_hostname_download_url: http://example.com/loader.sh
 verify_dns_query_name: example.com
 verify_dns_query_server: 8.8.8.8
 
-honeypot_persona:
-  hostname: web01
+# Every Persona claims these Ubuntu 22.04 versions. The rest of each Persona is honeypot_identity
+# in host_vars/<Honeypot>.yml.
+honeypot_release:
   os_name: Ubuntu 22.04.5 LTS
   kernel_version: 5.15.0-153-generic
   kernel_build_string: "#163-Ubuntu SMP Thu Aug 7 16:37:18 UTC 2025"

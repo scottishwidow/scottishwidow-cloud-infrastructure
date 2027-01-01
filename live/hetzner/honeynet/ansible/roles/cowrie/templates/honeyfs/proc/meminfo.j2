@@ -1,39 +1,39 @@
-MemTotal:        3911252 kB
-MemFree:          412376 kB
-MemAvailable:    2731884 kB
-Buffers:           93412 kB
-Cached:          2146728 kB
+MemTotal:{{ '%15d' | format(honeypot_persona.memory_kb['MemTotal']) }} kB
+MemFree:{{ '%16d' | format(honeypot_persona.memory_kb['MemFree']) }} kB
+MemAvailable:{{ '%11d' | format(honeypot_persona.memory_kb['MemAvailable']) }} kB
+Buffers:{{ '%16d' | format(honeypot_persona.memory_kb['Buffers']) }} kB
+Cached:{{ '%17d' | format(honeypot_persona.memory_kb['Cached']) }} kB
 SwapCached:            0 kB
-Active:          1210496 kB
-Inactive:        1897152 kB
-Active(anon):     731840 kB
-Inactive(anon):   146308 kB
-Active(file):     478656 kB
-Inactive(file):  1750844 kB
-Unevictable:       27648 kB
-Mlocked:           27648 kB
+Active:{{ '%17d' | format(honeypot_persona.memory_kb['Active']) }} kB
+Inactive:{{ '%15d' | format(honeypot_persona.memory_kb['Inactive']) }} kB
+Active(anon):{{ '%11d' | format(honeypot_persona.memory_kb['Active(anon)']) }} kB
+Inactive(anon):{{ '%9d' | format(honeypot_persona.memory_kb['Inactive(anon)']) }} kB
+Active(file):{{ '%11d' | format(honeypot_persona.memory_kb['Active(file)']) }} kB
+Inactive(file):{{ '%9d' | format(honeypot_persona.memory_kb['Inactive(file)']) }} kB
+Unevictable:{{ '%12d' | format(honeypot_persona.memory_kb['Unevictable']) }} kB
+Mlocked:{{ '%16d' | format(honeypot_persona.memory_kb['Mlocked']) }} kB
 SwapTotal:             0 kB
 SwapFree:              0 kB
-Dirty:               188 kB
+Dirty:{{ '%18d' | format(honeypot_persona.memory_kb['Dirty']) }} kB
 Writeback:             0 kB
-AnonPages:        895136 kB
-Mapped:           312720 kB
-Shmem:              9476 kB
-KReclaimable:     159208 kB
-Slab:             238940 kB
-SReclaimable:     159208 kB
-SUnreclaim:        79732 kB
-KernelStack:        5232 kB
-PageTables:        10692 kB
+AnonPages:{{ '%14d' | format(honeypot_persona.memory_kb['AnonPages']) }} kB
+Mapped:{{ '%17d' | format(honeypot_persona.memory_kb['Mapped']) }} kB
+Shmem:{{ '%18d' | format(honeypot_persona.memory_kb['Shmem']) }} kB
+KReclaimable:{{ '%11d' | format(honeypot_persona.memory_kb['KReclaimable']) }} kB
+Slab:{{ '%19d' | format(honeypot_persona.memory_kb['Slab']) }} kB
+SReclaimable:{{ '%11d' | format(honeypot_persona.memory_kb['SReclaimable']) }} kB
+SUnreclaim:{{ '%13d' | format(honeypot_persona.memory_kb['SUnreclaim']) }} kB
+KernelStack:{{ '%12d' | format(honeypot_persona.memory_kb['KernelStack']) }} kB
+PageTables:{{ '%13d' | format(honeypot_persona.memory_kb['PageTables']) }} kB
 NFS_Unstable:          0 kB
 Bounce:                0 kB
 WritebackTmp:          0 kB
-CommitLimit:     1955624 kB
-Committed_AS:    2290144 kB
+CommitLimit:{{ '%12d' | format(honeypot_persona.memory_kb['CommitLimit']) }} kB
+Committed_AS:{{ '%11d' | format(honeypot_persona.memory_kb['Committed_AS']) }} kB
 VmallocTotal:   34359738367 kB
-VmallocUsed:       22684 kB
+VmallocUsed:{{ '%12d' | format(honeypot_persona.memory_kb['VmallocUsed']) }} kB
 VmallocChunk:          0 kB
-Percpu:             1520 kB
+Percpu:{{ '%17d' | format(honeypot_persona.memory_kb['Percpu']) }} kB
 HardwareCorrupted:     0 kB
 AnonHugePages:         0 kB
 ShmemHugePages:        0 kB
@@ -46,6 +46,6 @@ HugePages_Rsvd:        0
 HugePages_Surp:        0
 Hugepagesize:       2048 kB
 Hugetlb:               0 kB
-DirectMap4k:      155508 kB
-DirectMap2M:     3938304 kB
+DirectMap4k:{{ '%12d' | format(honeypot_persona.memory_kb['DirectMap4k']) }} kB
+DirectMap2M:{{ '%12d' | format(honeypot_persona.memory_kb['DirectMap2M']) }} kB
 DirectMap1G:           0 kB

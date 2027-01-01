@@ -33,6 +33,7 @@ module "sensor" {
   ssh_key_ids     = [data.hcloud_ssh_key.honeynet.id]
   firewall_ids    = [hcloud_firewall.sensor.id]
   primary_ipv4_id = data.hcloud_primary_ip.sensor.id
+  floating_ip_ids = { for name, floating_ip in data.hcloud_floating_ip.honeypot : name => floating_ip.id }
   network_id      = data.hcloud_network.honeynet.id
   private_ip      = var.sensor_private_ip
   user_data       = local.sensor_user_data

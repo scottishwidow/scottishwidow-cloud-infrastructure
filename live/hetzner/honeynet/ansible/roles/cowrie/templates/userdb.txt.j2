@@ -1,3 +1,3 @@
-{% for login in cowrie_userdb %}
-{{ login.username }}:x:{{ login.password }}
+{% for password in cowrie_root_passwords %}
+root:x:{{ password }}
 {% endfor %}

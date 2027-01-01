@@ -1,8 +1,12 @@
 components:
   terraform:
+    hetzner/honeynet/bootstrap:
+      vars:
+        honeypot_count: &honeypot_count 2
     hetzner/honeynet/sensor:
       vars: &sensor_and_honeypots_vars
-        honeypot_1_private_ip: "10.20.0.11"
+        honeypot_count: *honeypot_count
+        honeypot_1_host_number: 11
         proxy_port: 3128
         collector_port: 6000
         honeypot_port_redirects:

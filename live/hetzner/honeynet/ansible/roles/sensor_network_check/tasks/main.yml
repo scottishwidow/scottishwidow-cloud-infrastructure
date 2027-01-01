@@ -53,8 +53,6 @@
   loop:
     - missing: IPv4 forwarding
       condition: "{{ sensor_network_check_ip_forward.stdout == '1' }}"
-    - missing: "DNAT of the honeypot ports to {{ honeypot_1_private_ip }}"
-      condition: "{{ sensor_network_check_dnat_chain.stdout is search('dnat to ' ~ honeypot_1_private_ip ~ '$', multiline=true) }}"
     - missing: "Containment with a drop counter as the first forward rule, with policy drop"
       condition: >-
         {{ sensor_network_check_forward_chain.stdout is search('policy drop;')
@@ -64,19 +62,33 @@
   loop_control:
     label: "{{ item.missing }}"
 
-- name: Require the DNAT of the redirected honeypot ports
+- name: Require the DNAT of the unchanged honeypot ports of each Honeypot Address
   ansible.builtin.assert:
     that: >-
-      sensor_network_check_dnat_chain.stdout is search('tcp dport ' ~ item.key ~ ' dnat to '
-      ~ honeypot_1_private_ip ~ ':' ~ item.value ~ '$', multiline=true)
+      sensor_network_check_dnat_chain.stdout is search('ip daddr ' ~ item.value.address ~ ' tcp dport [^:]* dnat to '
+      ~ item.value.private_ip ~ '$', multiline=true)
     fail_msg: >-
-      The DNAT of port {{ item.key }} to {{ honeypot_1_private_ip }}:{{ item.value }} is missing on the
-      Sensor. It belongs to the Sensor user data in live/hetzner/honeynet/sensor, not to Ansible.
+      The DNAT of the honeypot ports on {{ item.value.address }} to {{ item.value.private_ip }} is missing
+      on the Sensor. It belongs to the Sensor user data in live/hetzner/honeynet/sensor, not to Ansible.
       Fix the template and replace the Sensor.
     quiet: true
-  loop: "{{ honeypot_port_redirects | dict2items }}"
+  loop: "{{ honeypot_forwarding | dict2items }}"
   loop_control:
     label: "{{ item.key }}"
+
+- name: Require the DNAT of the redirected honeypot ports of each Honeypot Address
+  ansible.builtin.assert:
+    that: >-
+      sensor_network_check_dnat_chain.stdout is search('ip daddr ' ~ item.0.value.address ~ ' tcp dport ' ~ item.1.key
+      ~ ' dnat to ' ~ item.0.value.private_ip ~ ':' ~ item.1.value ~ '$', multiline=true)
+    fail_msg: >-
+      The DNAT of port {{ item.1.key }} on {{ item.0.value.address }} to {{ item.0.value.private_ip }}:{{ item.1.value }}
+      is missing on the Sensor. It belongs to the Sensor user data in live/hetzner/honeynet/sensor, not
+      to Ansible. Fix the template and replace the Sensor.
+    quiet: true
+  loop: "{{ honeypot_forwarding | dict2items | product(honeypot_port_redirects | dict2items) | list }}"
+  loop_control:
+    label: "{{ item.0.key }} {{ item.1.key }}"
 
 - name: Require the input rule to queue the Sinkhole flows
   vars:

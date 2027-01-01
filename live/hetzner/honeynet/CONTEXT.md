@@ -13,12 +13,16 @@ A host with no public IP that runs emulated services to attract attacks. Nothing
 _Avoid_: Decoy, trap, target
 
 **Persona**:
-The one host identity that every Honeypot service claims: hostname, OS, kernel and service versions. It is Ubuntu 22.04.
+The host identity that every service on one Honeypot claims: hostname, OS, kernel and service versions. Each Honeypot has its own Persona. Every Persona is Ubuntu 22.04.
 _Avoid_: Profile, disguise, cover
 
 **Sensor**:
-The single Honeynet host with a public IPv4. Every packet between the internet and a Honeypot passes through it, and Suricata on it inspects them.
+The single Honeynet host with public IPv4 addresses. Every packet between the internet and a Honeypot passes through it, and Suricata on it inspects them.
 _Avoid_: Gateway, router, firewall, IDS box
+
+**Honeypot Address**:
+The public IPv4 on the Sensor that leads to one Honeypot. The Sensor forwards the honeypot ports on it to that Honeypot.
+_Avoid_: Floating IP, decoy IP, lure address
 
 **Log Volume**:
 The Hetzner Volume that holds the Sensor logs and the EveBox database. It outlives the Sensor.

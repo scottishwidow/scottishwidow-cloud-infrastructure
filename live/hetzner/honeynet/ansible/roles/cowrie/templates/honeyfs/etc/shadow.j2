@@ -1,4 +1,4 @@
-{% raw %}root:$6$xn23gmM61Pgke3EE$DrC3TyooPI9Bl7y1Md5pLaI9wKN0Ni6StyGweXc00Q7c6Oz0mrsDORQTHggktkxt3DEKV4COZts1JwOKOZA0u.:20106:0:99999:7:::
+root:{{ honeypot_persona.root_password_hash }}:{{ honeypot_persona.install_day }}:0:99999:7:::
 daemon:*:19977:0:99999:7:::
 bin:*:19977:0:99999:7:::
 sys:*:19977:0:99999:7:::
@@ -30,8 +30,7 @@ tss:*:19977:0:99999:7:::
 landscape:*:19977:0:99999:7:::
 fwupd-refresh:*:19977:0:99999:7:::
 usbmux:*:19977:0:99999:7:::
-mysql:!:20106::::::
-ftp:*:20106:0:99999:7:::
+mysql:!:{{ honeypot_persona.install_day }}::::::
+ftp:*:{{ honeypot_persona.install_day }}:0:99999:7:::
 lxd:!:19977::::::
-deploy:$6$JgRromAZASiqCTuW$R5K/H3tTxfVyu7wK6cgQJiVzzz7L1AkASAPG1SajPZnPPMSxvwlQJjtj8zFk19tZQN32mVOqAd3P/ynR/GhJJ0:20106:0:99999:7:::
-{% endraw %}
+{{ honeypot_persona.admin_username }}:{{ honeypot_persona.admin_password_hash }}:{{ honeypot_persona.install_day }}:0:99999:7:::

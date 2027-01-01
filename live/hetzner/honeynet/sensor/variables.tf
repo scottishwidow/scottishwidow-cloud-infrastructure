@@ -38,24 +38,35 @@ variable "admin_ssh_port" {
   default     = 2222
 }
 
-variable "honeypot_1_private_ip" {
-  description = "Private IP of honeypot-1. The Sensor forwards the honeypot ports to it. The honeynet stack sets it for the sensor and honeypots roots"
-  type        = string
+variable "honeypot_1_host_number" {
+  description = "Host number of honeypot-1 in the Honeynet network. honeypot-N gets the host number N - 1 above it. The honeynet stack sets it for the sensor and honeypots roots"
+  type        = number
 
   validation {
-    condition     = can(cidrhost("${var.honeypot_1_private_ip}/32", 0))
-    error_message = "honeypot_1_private_ip must be an IPv4 address."
+    condition     = var.honeypot_1_host_number > 2 && floor(var.honeypot_1_host_number) == var.honeypot_1_host_number
+    error_message = "honeypot_1_host_number must be a whole number above 2. The network gateway has host number 1 and the Sensor has host number 2."
+  }
+}
+
+variable "honeypot_count" {
+  description = "Number of Honeypots that the Sensor forwards to. The honeynet stack sets it for the bootstrap, sensor and honeypots roots"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.honeypot_count >= 1 && floor(var.honeypot_count) == var.honeypot_count
+    error_message = "honeypot_count must be a whole number of 1 or more."
   }
 }
 
 variable "honeypot_tcp_ports" {
-  description = "TCP ports that the Sensor accepts from anywhere and forwards to honeypot-1"
+  description = "TCP ports that the Sensor accepts from anywhere and forwards to each Honeypot"
   type        = list(number)
   default     = [21, 22, 23, 80, 445, 1433, 3306]
 }
 
 variable "honeypot_port_redirects" {
-  description = "Public TCP ports that the Sensor forwards to another port on honeypot-1. Cowrie and OpenCanary bind no privileged port, so port 22 stays free for the Honeypot's own SSH server"
+  description = "Public TCP ports that the Sensor forwards to another port on each Honeypot. Cowrie and OpenCanary bind no privileged port, so port 22 stays free for the Honeypot's own SSH server"
   type        = map(number)
   default = {
     21 = 2121

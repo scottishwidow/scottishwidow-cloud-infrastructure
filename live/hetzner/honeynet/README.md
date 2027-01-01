@@ -15,11 +15,11 @@ flowchart LR
         subgraph net["Network honeynet 10.20.0.0/24<br/>route 0.0.0.0/0 via 10.20.0.2"]
             hgw["Hetzner network gateway<br/>10.20.0.1"]
 
-            subgraph sensor["Sensor<br/>public IPv4 + 10.20.0.2"]
+            subgraph sensor["Sensor<br/>one Honeypot Address for each Honeypot + 10.20.0.2"]
                 direction TB
                 sshd_s["sshd :2222<br/>key only"]
                 subgraph nft["nftables (user data)"]
-                    dnat["prerouting DNAT<br/>public ports to honeypot-1<br/>Honeypot 80/443/53 out to Sinkhole"]
+                    dnat["prerouting DNAT<br/>each Honeypot Address to its Honeypot<br/>Honeypot 80/443/53 out to Sinkhole"]
                     fwd["forward chain<br/>1. Containment drop<br/>2. queue 0 bypass<br/>3. established accept"]
                     inp["input chain<br/>queue 0 bypass for Sinkhole flows<br/>proxy, collector, NTP and Sinkhole ports<br/>from Honeynet only"]
                 end
@@ -36,7 +36,7 @@ flowchart LR
                 end
             end
 
-            subgraph hp["honeypot-1<br/>10.20.0.11, no public IP"]
+            subgraph hp["Each Honeypot: honeypot-1 10.20.0.11, honeypot-2 10.20.0.12<br/>no public IP"]
                 direction TB
                 cowrie["Cowrie<br/>SSH :2222, Telnet :2223"]
                 canary["OpenCanary<br/>FTP :2121, HTTP :8080<br/>MSSQL :1433, MySQL :3306<br/>TCP banner :445→4445"]
@@ -98,11 +98,13 @@ flowchart LR
 
 | Host | Address | Runs |
 | --- | --- | --- |
-| Sensor | Public IPv4, `10.20.0.2` | nftables, Suricata, EveBox, Squid, Sinkhole (nginx, CoreDNS), Vector, `aws_signing_helper`, chrony |
-| `honeypot-1` | `10.20.0.11`, no public IP | Cowrie and OpenCanary in Docker, Vector, timesyncd |
+| Sensor | The Honeypot Addresses, `10.20.0.2` | nftables, Suricata, EveBox, Squid, Sinkhole (nginx, CoreDNS), Vector, `aws_signing_helper`, chrony |
+| `honeypot-1`, `honeypot-2` | `10.20.0.11`, `10.20.0.12`, no public IP | Cowrie and OpenCanary in Docker, Vector, timesyncd |
 | Hunt Host | AWS VPC public subnet, no inbound ports | DuckDB, the `hunt` command, JupyterLab on `127.0.0.1` |
 
 The Log Volume is attached to the Sensor at `/srv/honeynet`. It holds `/var/log/suricata` and `/var/lib/evebox`, and it stays when Terraform replaces the Sensor.
+
+The Honeypot Address of `honeypot-1` is the Sensor primary IPv4. The Honeypot Address of each further Honeypot is a Floating IPv4. The Sensor starts its own connections from the primary IPv4.
 
 Every packet between the internet and a Honeypot goes through the Sensor. The Honeypot default route goes to the Hetzner network gateway. The network route sends it to the Sensor.
 
@@ -124,6 +126,8 @@ Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the 
 
 ## Ports
 
+The ports are the same on every Honeypot Address.
+
 | Public port | Honeypot port | Service |
 | --- | --- | --- |
 | 22 | 2222 | Cowrie SSH |
@@ -140,12 +144,12 @@ Each root except `bootstrap` keeps its state in `tf-state-scottishwidow-hetzner`
 
 | Root | Stack component | State key | Owns |
 | --- | --- | --- | --- |
-| `bootstrap/` | `hetzner/honeynet/bootstrap` | None | The Hetzner SSH key and the Sensor public IPv4 |
+| `bootstrap/` | `hetzner/honeynet/bootstrap` | None | The Hetzner SSH key and the Honeypot Addresses |
 | [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | `honeynet/corpus/terraform.tfstate` | The Corpus bucket and the Address Registry bucket |
 | [`live/aws/honeynet/sensor_writer/`](../../aws/honeynet/sensor_writer/README.md) | `aws/honeynet/sensor_writer` | `honeynet/sensor_writer/terraform.tfstate` | The Sensor writer role and the Roles Anywhere trust anchor |
 | `network/` | `hetzner/honeynet/network` | `honeynet/network/terraform.tfstate` | The network `10.20.0.0/24` and its route to the Sensor |
 | `sensor/` | `hetzner/honeynet/sensor` | `honeynet/sensor/terraform.tfstate` | The Sensor, its firewall and the Log Volume |
-| `honeypots/` | `hetzner/honeynet/honeypots` | `honeynet/honeypots/terraform.tfstate` | `honeypot-1` |
+| `honeypots/` | `hetzner/honeynet/honeypots` | `honeynet/honeypots/terraform.tfstate` | The Honeypots |
 | [`live/aws/honeynet/hunt/`](../../aws/honeynet/hunt/README.md) | `aws/honeynet/hunt` | `honeynet/hunt/terraform.tfstate` | The Hunt Host, its VPC and its scratch bucket |
 
 ## Workflows
@@ -157,7 +161,7 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 | `apply` | Applies `bootstrap`, generates the Sensor CA, then applies `corpus`, `sensor_writer`, `network`, `sensor`, `honeypots` and `hunt`, in that order. |
 | `destroy` | Destroys `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap`, in that order, then deletes `pki/`. It never destroys `corpus`. |
 | `configure` | Writes the inventory from the Terraform outputs, then runs `site.yml`. |
-| `verify` | Runs `verify.yml` against the Sensor and the Honeypots, then the pytest checks of the path from the Honeypot through the Sensor to the Corpus. |
+| `verify` | Runs `verify.yml` against the Sensor and the Honeypots, then the pytest checks of each Honeypot Address, of Containment and of the path from each Honeypot through the Sensor to the Corpus. |
 | `apply-hunt` | Applies `hunt` alone. |
 | `configure-hunt` | Installs DuckDB and JupyterLab on the Hunt Host and creates the normalising views. |
 | `verify-hunt` | Runs the Hunt `verify.yml`. Run `verify` first. |
@@ -185,9 +189,9 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
    uv run --locked pytest -k <name>
    ```
 
-   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails. The tests that look for a record in the Corpus kill or restart Vector on the Sensor. They do not check the Vector batch timer.
+   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails. The tests of a Honeypot run one time for each Honeypot. The tests that look for a record in the Corpus kill or restart Vector on the Sensor. They do not check the Vector batch timer. In IPS mode, the fail-open tests stop Suricata and start it again.
 
-   `bootstrap` creates the Hetzner SSH key and the Sensor public IPv4, and keeps its state locally. The `sensor_writer` root reads this address by name, so `bootstrap` comes before `sensor_writer`.
+   `bootstrap` creates the Hetzner SSH key and the Honeypot Addresses, and keeps its state locally. The `sensor_writer` root reads the Sensor primary IPv4 by name and the `sensor` root reads each Honeypot Address by name, so `bootstrap` comes before them.
 
 4. Configure and verify the Hunt Host:
 
@@ -218,12 +222,12 @@ atmos terraform plan aws/honeynet/sensor_writer -s honeynet
 
 ## Teardown
 
-The `destroy` workflow removes `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap` in that order, then deletes `pki/`. It never destroys `corpus`, so the Corpus keeps its telemetry. The next `apply` generates a new CA, and Hetzner gives the Sensor a new address. `sensor_writer` puts that address in the writer role permission policy. See [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) and [ADR-0023](../../../docs/adr/0023-the-bootstrap-root-is-disposable-and-the-sensor-address-is-read-at-apply.md).
+The `destroy` workflow removes `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap` in that order, then deletes `pki/`. It never destroys `corpus`, so the Corpus keeps its telemetry. The next `apply` generates a new CA, and Hetzner gives new Honeypot Addresses. `sensor_writer` puts the Sensor primary IPv4 in the writer role permission policy. See [ADR-0022](../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md) and [ADR-0023](../../../docs/adr/0023-the-bootstrap-root-is-disposable-and-the-sensor-address-is-read-at-apply.md).
 
 The workflow does not turn off delete protection. Do these steps by hand first:
 
 1. Decide what to do with the Log Volume. To keep it, remove it from the `sensor` state. To delete it, set `delete_protection = false` and apply. See [Rules](#rules).
-2. Set `delete_protection = false` on `hcloud_primary_ip.sensor` in `bootstrap/main.tf`, then apply `bootstrap`:
+2. Set `delete_protection = false` on `hcloud_primary_ip.sensor` and on the `honeypot_address` module in `bootstrap/main.tf`, then apply `bootstrap`:
 
    ```sh
    atmos terraform apply hetzner/honeynet/bootstrap -s honeynet
@@ -313,12 +317,14 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - User data owns sysctl and nftables on all hosts. Ansible only checks them.
 - A change to the honeypot ports, the DNAT or the nftables rules replaces the Sensor. Run `atmos workflow configure -f honeynet` again after the replacement.
 - To add a honeypot port, add it to `honeypot_tcp_ports` in the Sensor root. If the port is below 1024, also map it in `honeypot_port_redirects` in `stacks/_honeynet-defaults.yaml`. Port 445 is the exception: the Sensor forwards it unchanged, so that Suricata sees the port that ET Open SMB rules name, and Docker on the Honeypot maps it.
+- To change the number of Honeypots, set `honeypot_count` in `stacks/_honeynet-defaults.yaml`. Each Honeypot needs a Persona in `ansible/playbooks/host_vars/<Honeypot>.yml`. Apply `bootstrap`, `sensor` and `honeypots`, in that order. Terraform replaces the Sensor. Then run `configure`.
+- To remove a Honeypot, first set `delete_protection = false` on the `honeypot_address` module and apply `bootstrap`. Then decrease `honeypot_count`, and apply `honeypots`, `sensor` and `bootstrap`, in that order. Set `delete_protection` back to `true` and apply `bootstrap` again.
 - Do not open Containment. Send new outbound protocols to the Sinkhole.
 - The Honeynet collects no malware samples.
 - To revoke the Sensor credential, see [Operation](../../aws/honeynet/sensor_writer/README.md#operation) in the `sensor_writer` README. There is no CRL.
 - The Log Volume has delete protection. To destroy the Sensor and keep the logs, run `atmos terraform state rm hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this` before the `destroy` workflow. Before the next `apply`, import it again with `atmos terraform import hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this <volume_id>`.
 - To delete the Log Volume, set `delete_protection = false` on the `sensor_log_volume` module, apply `sensor`, then run the `destroy` workflow.
-- Every banner and identity comes from `honeypot_persona` in `ansible/playbooks/group_vars/all.yml`. Do not set a banner in a role. The port 445 reply makes no Persona claim. It is `opencanary_smb_reply` in the same file.
+- Every banner and identity comes from `honeypot_persona`. It joins `honeypot_release` in `ansible/playbooks/group_vars/all.yml`, which every Persona shares, and `honeypot_identity` in `ansible/playbooks/host_vars/<Honeypot>.yml`. Do not set a banner in a role. The port 445 reply makes no Persona claim. It is `opencanary_smb_reply` in `group_vars/all.yml`.
 - The Sinkhole response body comes from `sinkhole_response_body` in `ansible/vars/sinkhole.yml`. The Hunt also reads this file. See the `sinkholed` rule in the [Hunt README](../../aws/honeynet/hunt/README.md#rules).
 
 ## Decisions
@@ -328,7 +334,6 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - [ADR-0015](../../../docs/adr/0015-opencanary-replaces-dionaea-and-port-445-becomes-a-dark-port.md): OpenCanary replaces Dionaea
 - [ADR-0016](../../../docs/adr/0016-the-sinkhole-runs-in-rootless-podman-on-the-sensor.md): the Sinkhole
 - [ADR-0017](../../../docs/adr/0017-the-sensor-logs-live-on-a-volume-that-outlives-the-sensor.md): the Log Volume
-- [ADR-0025](../../../docs/adr/0025-every-honeypot-service-claims-one-ubuntu-persona.md): the Persona
 - [ADR-0019](../../../docs/adr/0019-the-sensor-holds-no-long-lived-aws-credential.md): the Sensor credential
 - [ADR-0024](../../../docs/adr/0024-the-address-registry-lives-outside-the-corpus.md): the Address Registry
 - [ADR-0026](../../../docs/adr/0026-the-hostile-hosts-run-on-hetzner-and-the-retained-data-on-aws.md): the split between Hetzner and AWS
@@ -336,3 +341,5 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - [ADR-0030](../../../docs/adr/0030-port-445-answers-with-an-opencanary-tcp-banner.md): the TCP banner on port 445
 - [ADR-0031](../../../docs/adr/0031-pytest-with-testinfra-checks-the-path-into-the-corpus.md): pytest checks the path into the Corpus
 - [ADR-0033](../../../docs/adr/0033-the-shape-of-a-check-decides-between-pytest-and-ansible.md): the shape of a check decides between pytest and Ansible
+- [ADR-0034](../../../docs/adr/0034-each-honeypot-has-its-own-persona.md): one Persona for each Honeypot
+- [ADR-0035](../../../docs/adr/0035-honeypot-addresses-are-floating-ips-on-the-one-sensor.md): the Honeypot Addresses

@@ -17,7 +17,18 @@ variable "sensor_ipv4_name" {
 }
 
 variable "location" {
-  description = "Hetzner location of the Sensor primary IPv4. Must match the location of the Sensor"
+  description = "Hetzner location of the Honeypot Addresses. Must match the location of the Sensor"
   type        = string
   default     = "fsn1"
+}
+
+variable "honeypot_count" {
+  description = "Number of Honeypots. honeypot-1 uses the Sensor primary IPv4. Each further Honeypot gets a Floating IPv4 named honeypot-N-ipv4. The honeynet stack sets it for the bootstrap, sensor and honeypots roots"
+  type        = number
+  default     = 1
+
+  validation {
+    condition     = var.honeypot_count >= 1 && floor(var.honeypot_count) == var.honeypot_count
+    error_message = "honeypot_count must be a whole number of 1 or more."
+  }
 }
