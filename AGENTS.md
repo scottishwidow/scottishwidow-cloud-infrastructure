@@ -56,6 +56,15 @@ Before adding, removing, or changing a dependency, read `SECURITY.md` and obey i
 - **Create a custom submodule** only if no open-source module meets the need.
 - **Put `locals` blocks in `locals.tf` and data sources in `data.tf`.** Never put them in `main.tf` or other files.
 
+## Verification
+
+**An agent must:**
+
+- **Choose the tool by the shape of the check.** This applies to each check that you add or change in a `verify.yml`. See [ADR-0033](docs/adr/0033-the-shape-of-a-check-decides-between-pytest-and-ansible.md).
+  - **pytest**: the check sends a probe, polls, needs cleanup, parses data in Python, or combines results from more than one host. Follow the `live-tests` skill.
+  - **Ansible assert**: the check reads one state on one host.
+- **Move the check to pytest** when a change to a `verify.yml` needs inline Python or a retry loop.
+
 ### Issue tracker
 
 Issues live in this repo's GitHub Issues. See `docs/agents/issue-tracker.md`.

@@ -179,3 +179,4 @@ The Corpus does not change. The `destroy` workflow also destroys this root first
 - [ADR-0020](../../../../docs/adr/0020-the-corpus-keeps-source-records-verbatim.md): the Corpus keeps source records verbatim
 - [ADR-0022](../../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md): the Corpus outlives the Honeynet, and `corpus_coverage`
 - [ADR-0024](../../../../docs/adr/0024-the-address-registry-lives-outside-the-corpus.md): the Address Registry lives outside the Corpus
+- [ADR-0033](../../../../docs/adr/0033-the-shape-of-a-check-decides-between-pytest-and-ansible.md): the shape of a check decides between pytest and Ansible
