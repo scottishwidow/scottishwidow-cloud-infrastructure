@@ -1,0 +1,16 @@
+---
+# These values must match the hunt-notebook workflow in stacks/workflows/honeynet.yaml.
+notebook_user: hunt-notebook
+notebook_project_directory: /opt/hunt-notebook
+notebook_port: 8888
+
+notebook_service_name: hunt-notebook
+
+notebook_environment_directory: "{{ notebook_project_directory }}/.venv"
+notebook_state_directory: /var/lib/hunt-notebook
+notebook_root_directory: "{{ notebook_state_directory }}/notebooks"
+
+notebook_uv_install_directory: /opt/uv/{{ duckdb_uv_version }}
+
+# IPython runs the files in this directory for every user and every kernel.
+notebook_ipython_startup_directory: /etc/ipython/startup

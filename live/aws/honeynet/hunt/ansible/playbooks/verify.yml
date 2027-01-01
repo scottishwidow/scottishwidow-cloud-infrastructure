@@ -24,6 +24,7 @@
     - ../../../../../hetzner/honeynet/ansible/vars/sinkhole.yml
     - ../roles/duckdb/defaults/main.yml
     - ../roles/corpus_views/defaults/main.yml
+    - ../roles/notebook/defaults/main.yml
 
   vars:
     verify_suricata_glob: s3://{{ corpus_bucket_name }}/source=suricata/*/*/*
@@ -776,6 +777,90 @@
         success_msg: >-
           The aggregation read {{ verify_retention.records }} records from {{ verify_retention.partitions }}
           partitions, dt={{ verify_retention.first_dt }} to dt={{ verify_retention.last_dt }}.
+
+    - name: Find the sockets that listen on the JupyterLab port
+      ansible.builtin.command:
+        argv:
+          - ss
+          - --listening
+          - --tcp
+          - --numeric
+          - --no-header
+          - sport = :{{ notebook_port }}
+      register: verify_notebook_sockets
+      changed_when: false
+      failed_when: false
+
+    - name: Require JupyterLab to listen on the loopback address only
+      vars:
+        verify_notebook_addresses: "{{ verify_notebook_sockets.stdout_lines | default([]) | map('split') | map(attribute=3) | list }}"
+      ansible.builtin.assert:
+        that:
+          - verify_notebook_sockets.rc == 0
+          - verify_notebook_addresses == ['127.0.0.1:' ~ notebook_port]
+        fail_msg: >-
+          JupyterLab must listen on 127.0.0.1:{{ notebook_port }} only. Found: {{ verify_notebook_addresses }}.
+          rc={{ verify_notebook_sockets.rc | default('none') }} stderr={{ verify_notebook_sockets.stderr | default('') }}
+        success_msg: JupyterLab listens on 127.0.0.1:{{ notebook_port }} only.
+
+    - name: Require JupyterLab to refuse a request without the token
+      ansible.builtin.uri:
+        url: http://127.0.0.1:{{ notebook_port }}/api/kernels
+        status_code: 403
+
+    - name: Require the JupyterLab user to read but not write the hunt database and the session settings
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - --user
+          - "{{ notebook_user }}"
+          - --
+          - test
+          - -r
+          - "{{ item }}"
+          - -a
+          - "!"
+          - -w
+          - "{{ item }}"
+      loop:
+        - "{{ duckdb_database_path }}"
+        - "{{ duckdb_session_path }}"
+      become: true
+      changed_when: false
+
+    - name: Query flow_sessions through con in a new notebook kernel
+      ansible.builtin.command:
+        argv:
+          - runuser
+          - --user
+          - "{{ notebook_user }}"
+          - --
+          - env
+          - HOME={{ notebook_state_directory }}
+          - "{{ notebook_environment_directory }}/bin/jupyter"
+          - run
+        chdir: "{{ notebook_root_directory }}"
+        stdin: |
+          flows = con.execute("SELECT count(*) FROM flow_sessions WHERE dt = DATE '{{ verify_probe.dt }}'").fetchone()[0]
+          print(f"flow_sessions={flows}")
+      become: true
+      register: verify_notebook_query
+      changed_when: false
+      failed_when: false
+
+    - name: Require the notebook kernel to return rows from flow_sessions
+      vars:
+        verify_notebook_flows: >-
+          {{ verify_notebook_query.stdout | default('') | regex_search('flow_sessions=([0-9]+)', '\1') | default([0], true) | first }}
+      ansible.builtin.assert:
+        that:
+          - verify_notebook_query.rc == 0
+          - verify_notebook_flows | int > 0
+        fail_msg: >-
+          The Python duckdb package did not return rows from flow_sessions for dt={{ verify_probe.dt }}.
+          rc={{ verify_notebook_query.rc | default('none') }} stdout={{ verify_notebook_query.stdout | default('') }}
+          stderr={{ verify_notebook_query.stderr | default('') }}
+        success_msg: A new notebook kernel read {{ verify_notebook_flows }} rows from flow_sessions for dt={{ verify_probe.dt }}.
 
 - name: Verify that the Operator reads the Corpus from the workstation
   hosts: localhost

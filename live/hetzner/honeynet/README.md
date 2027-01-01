@@ -51,7 +51,7 @@ flowchart LR
     subgraph aws["AWS"]
         rolesanywhere["IAM Roles Anywhere<br/>trust anchor = Sensor CA<br/>writer role"]
         corpus[("Corpus bucket<br/>source= / host= / dt=")]
-        hunt["Hunt Host<br/>DuckDB, hunt command<br/>no inbound ports"]
+        hunt["Hunt Host<br/>DuckDB, hunt command, JupyterLab<br/>no inbound ports"]
     end
 
     upstream["Allowlisted mirrors<br/>Ubuntu, Hetzner, Docker"]
@@ -100,7 +100,7 @@ flowchart LR
 | --- | --- | --- |
 | Sensor | Public IPv4, `10.20.0.2` | nftables, Suricata, EveBox, Squid, Sinkhole (nginx, CoreDNS), Vector, `aws_signing_helper`, chrony |
 | `honeypot-1` | `10.20.0.11`, no public IP | Cowrie and OpenCanary in Docker, Vector, timesyncd |
-| Hunt Host | AWS VPC public subnet, no inbound ports | DuckDB, the `hunt` command |
+| Hunt Host | AWS VPC public subnet, no inbound ports | DuckDB, the `hunt` command, JupyterLab on `127.0.0.1` |
 
 The Log Volume is attached to the Sensor at `/srv/honeynet`. It holds `/var/log/suricata` and `/var/lib/evebox`, and it stays when Terraform replaces the Sensor.
 
@@ -150,7 +150,7 @@ Each root except `bootstrap` keeps its state in `tf-state-scottishwidow-hetzner`
 
 ## Workflows
 
-The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt`, `refresh-address-registry` and `destroy-corpus` also need `HONEYNET_HCLOUD_TOKEN`.
+The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt`, `hunt-notebook`, `refresh-address-registry` and `destroy-corpus` also need `HONEYNET_HCLOUD_TOKEN`.
 
 | Workflow | Does |
 | --- | --- |
@@ -159,8 +159,9 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 | `configure` | Writes the inventory from the Terraform outputs, then runs `site.yml`. |
 | `verify` | Runs `verify.yml` against the Sensor and the Honeypots, then the pytest checks of the path from the Sensor to the Corpus. |
 | `apply-hunt` | Applies `hunt` alone. |
-| `configure-hunt` | Installs DuckDB on the Hunt Host and creates the normalising views. |
+| `configure-hunt` | Installs DuckDB and JupyterLab on the Hunt Host and creates the normalising views. |
 | `verify-hunt` | Runs the Hunt `verify.yml`. Run `verify` first. |
+| `hunt-notebook` | Prints the JupyterLab URL with its token and forwards a local port to the Hunt Host over SSM. |
 | `refresh-address-registry` | Builds one Registry Release on the workstation and uploads it to the Address Registry. See [Address Registry refresh](#address-registry-refresh). |
 | `destroy-corpus` | Destroys `corpus` alone. See [Full teardown](#full-teardown). |
 
@@ -191,7 +192,7 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
 4. Configure and verify the Hunt Host:
 
    ```sh
-   atmos workflow configure-hunt -f honeynet  # installs DuckDB and creates the normalising views
+   atmos workflow configure-hunt -f honeynet  # installs DuckDB and JupyterLab, creates the normalising views
    atmos workflow verify-hunt -f honeynet     # runs the Hunt verify.yml
    ```
 
@@ -264,6 +265,7 @@ A full teardown deletes the Corpus, all retained telemetry and the Address Regis
 
   Then run `atmos workflow configure -f honeynet` and `atmos workflow verify -f honeynet`. `verify` fails when a local rule does not load. To count the alerts, query `hunt_rule_hits` on the Hunt Host.
 - **Hunt.** To start, run or stop the Hunt Host on its own, see the [`hunt` README](../../aws/honeynet/hunt/README.md).
+- **Hunt notebook.** Run `atmos workflow hunt-notebook -f honeynet`, then open the URL that it prints. Press Ctrl+C to close the forward. See [Notebook](../../aws/honeynet/hunt/README.md#notebook).
 
 ### Cowrie fetches
 

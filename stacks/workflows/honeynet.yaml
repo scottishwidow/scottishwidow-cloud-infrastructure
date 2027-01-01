@@ -123,7 +123,7 @@ workflows:
       - *apply_hunt
 
   configure-hunt:
-    description: Install DuckDB on the Hunt Host and create the normalising views.
+    description: Install DuckDB and JupyterLab on the Hunt Host and create the normalising views.
     stack: honeynet
     working_directory: .
     steps:
@@ -161,6 +161,40 @@ workflows:
           export SSM_SCRATCH_BUCKET CORPUS_BUCKET ADDRESS_REGISTRY_BUCKET
           ansible-galaxy collection install -r requirements.yml
           ansible-playbook playbooks/verify.yml
+
+  hunt-notebook:
+    description: >-
+      Print the JupyterLab URL of the Hunt Host and forward a local port to it until Ctrl+C.
+      Set HUNT_NOTEBOOK_LOCAL_PORT to use a local port other than 8888.
+    stack: honeynet
+    working_directory: .
+    steps:
+      - *require_aws_profile
+      - name: forward
+        type: shell
+        command: |
+          set -eu
+          export AWS_REGION="${AWS_REGION:-eu-central-1}"
+          local_port="${HUNT_NOTEBOOK_LOCAL_PORT:-8888}"
+          instance_id="$(aws ec2 describe-instances \
+            --filters Name=tag:Name,Values=hunt-host Name=tag:env,Values=honeynet Name=instance-state-name,Values=running \
+            --query 'Reservations[].Instances[].InstanceId' --output text)"
+          if [ -z "$instance_id" ]; then
+            echo "No Hunt Host runs. Apply the hunt root first: atmos workflow apply-hunt -f honeynet." >&2
+            exit 1
+          fi
+          server_list="$(aws ssm start-session --target "$instance_id" \
+            --document-name AWS-StartNonInteractiveCommand \
+            --parameters '{"command":["sudo -H -u hunt-notebook /opt/hunt-notebook/.venv/bin/jupyter server list"]}')"
+          token="$(printf '%s\n' "$server_list" | sed -n 's/.*[?&]token=\([0-9a-f]*\).*/\1/p')"
+          if [ -z "$token" ]; then
+            echo "JupyterLab does not run on $instance_id. Run: atmos workflow configure-hunt -f honeynet." >&2
+            exit 1
+          fi
+          echo "Open http://127.0.0.1:$local_port/lab?token=$token"
+          aws ssm start-session --target "$instance_id" \
+            --document-name AWS-StartPortForwardingSession \
+            --parameters "portNumber=8888,localPortNumber=$local_port"
 
   refresh-address-registry:
     description: >-

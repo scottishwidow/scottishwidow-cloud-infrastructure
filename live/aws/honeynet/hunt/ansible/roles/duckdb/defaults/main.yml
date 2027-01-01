@@ -18,8 +18,14 @@ duckdb_extensions:
   - name: aws
     checksum: sha256:7be5627a03495959bc033755fe4184db6cbc1d391c16790d3dad06fc14c79606
 
-# The Hunt Host has 4 GB. The rest is for the OS and the SSM agent.
-duckdb_memory_limit: 2GB
+# uv installs the locked Python environment of the notebook role, which holds the Python duckdb package.
+duckdb_uv_version: 0.14.0
+duckdb_uv_download_url: https://github.com/astral-sh/uv/releases/download/{{ duckdb_uv_version }}/uv-aarch64-unknown-linux-gnu.tar.gz
+duckdb_uv_download_checksum: sha256:8c02faed8eca1fba99194a9ee56c4795ff78d894bb28559cc2898257d7a88fef
+
+# The Hunt Host has 8 GB. Each hunt session and each notebook kernel has this limit.
+# Two that use the full limit at the same time can exhaust the memory of the host.
+duckdb_memory_limit: 4GB
 
 duckdb_state_directory: /var/lib/hunt
 duckdb_extension_directory: "{{ duckdb_state_directory }}/extensions"

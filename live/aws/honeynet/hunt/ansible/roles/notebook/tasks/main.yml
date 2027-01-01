@@ -1,0 +1,123 @@
+---
+- name: Require the locked Python DuckDB version to match the DuckDB command line
+  vars:
+    notebook_locked_duckdb_version: >-
+      {{ lookup('ansible.builtin.file', 'uv.lock')
+         | regex_search('name = "duckdb"\nversion = "([^"]+)"', '\1') | default(['none'], true) | first }}
+  ansible.builtin.assert:
+    that:
+      - notebook_locked_duckdb_version == duckdb_version
+    fail_msg: >-
+      roles/notebook/files/uv.lock has duckdb {{ notebook_locked_duckdb_version }}, and duckdb_version
+      is {{ duckdb_version }}. The pinned extensions load only in the same version.
+    quiet: true
+
+- name: Create the uv install directory
+  ansible.builtin.file:
+    path: "{{ notebook_uv_install_directory }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Download uv
+  ansible.builtin.get_url:
+    url: "{{ duckdb_uv_download_url }}"
+    checksum: "{{ duckdb_uv_download_checksum }}"
+    dest: "{{ notebook_uv_install_directory }}/uv.tar.gz"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Unpack uv
+  ansible.builtin.unarchive:
+    src: "{{ notebook_uv_install_directory }}/uv.tar.gz"
+    dest: "{{ notebook_uv_install_directory }}"
+    remote_src: true
+    extra_opts:
+      - --strip-components=1
+    owner: root
+    group: root
+    creates: "{{ notebook_uv_install_directory }}/uv"
+
+- name: Create the notebook project and IPython startup directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+  loop:
+    - "{{ notebook_project_directory }}"
+    - "{{ notebook_ipython_startup_directory }}"
+
+- name: Write the locked Python project
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: "{{ notebook_project_directory }}/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - pyproject.toml
+    - uv.lock
+
+- name: Install the Python environment from the lock file
+  ansible.builtin.command:
+    argv:
+      - "{{ notebook_uv_install_directory }}/uv"
+      - sync
+      - --locked
+      - --no-build
+      - --no-cache
+      - --compile-bytecode
+      - --no-python-downloads
+      - --python
+      - /usr/bin/python3
+    chdir: "{{ notebook_project_directory }}"
+  register: notebook_environment
+  changed_when: notebook_environment.stderr is search('(?m)^(Creating virtual environment|Installed|Uninstalled) ')
+  notify: Restart JupyterLab
+
+- name: Create the JupyterLab user
+  ansible.builtin.user:
+    name: "{{ notebook_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ notebook_state_directory }}"
+    create_home: true
+
+- name: Create the JupyterLab home and notebook directories
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ notebook_user }}"
+    group: "{{ notebook_user }}"
+    mode: "0700"
+  loop:
+    - "{{ notebook_state_directory }}"
+    - "{{ notebook_root_directory }}"
+
+- name: Write the IPython startup file that opens the hunt connection
+  ansible.builtin.template:
+    src: hunt_connection.py.j2
+    dest: "{{ notebook_ipython_startup_directory }}/hunt_connection.py"
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Write the JupyterLab service
+  ansible.builtin.template:
+    src: hunt-notebook.service.j2
+    dest: /etc/systemd/system/{{ notebook_service_name }}.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart JupyterLab
+
+- name: Start JupyterLab
+  ansible.builtin.systemd_service:
+    name: "{{ notebook_service_name }}"
+    state: started
+    enabled: true
+    daemon_reload: true

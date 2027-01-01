@@ -26,3 +26,4 @@
   roles:
     - duckdb
     - corpus_views
+    - notebook
