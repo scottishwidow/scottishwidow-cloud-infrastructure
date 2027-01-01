@@ -19,7 +19,7 @@ The documentation rules of the project win over this skill. Where the project ha
    | --- | --- | --- |
    | Record | ADRs, changelogs, postmortems | Keep the text. |
    | Not owned here | Vendored or generated files, licences | Keep the file. |
-   | Contract | Security policy, glossary, legal text, public API reference | Shorten the wording only. Keep each rule and definition. |
+   | Contract | Security and contribution policies, glossary, legal text, public API reference | Shorten the wording only. Keep each rule and definition. |
    | Living | READMEs, guides, runbooks, agent docs | Prune. |
 
 Done when every document has a group.
@@ -60,8 +60,10 @@ If the documentation rules of the project demand the text that you cut, for exam
 A passing linter does not show a lost fact. Read every removed line, and include the list items:
 
 ```sh
-git diff HEAD -U0 -- <documents> | grep '^-' | grep -vE '^--- (a/|/dev/null)'
+git diff <base> -U0 -- <documents> | grep '^-' | grep -vE '^--- (a/|/dev/null)'
 ```
+
+`<base>` is the commit before the first change, so the command also works after you commit.
 
 Give each removed fact one verdict: **in the code** (name the file), **in another document** (name it), or **not necessary** (say why). Restore each fact that has no verdict.
 

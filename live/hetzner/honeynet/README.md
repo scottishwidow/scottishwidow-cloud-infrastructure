@@ -131,7 +131,7 @@ A workflow stops at the first step that fails, and Atmos prints the command to r
 
 The `apply` workflow generates the Sensor CA in `pki/` if `pki/ca.crt` does not exist. The CA private key does not leave the workstation. Each `configure` run issues a new Sensor certificate. Nothing on the Sensor renews it.
 
-To run one pytest check, start in `live/hetzner/honeynet/ansible`. The checks restart Vector on the Sensor, and in IPS mode they also stop and start Suricata. See [ADR-0031](../../../docs/adr/0031-pytest-with-testinfra-checks-the-path-into-the-corpus.md).
+To run one pytest check, start in `live/hetzner/honeynet/ansible`. The checks restart Vector on the Sensor, and in IPS mode they also stop and start Suricata. They do not check the batch timer of Vector. See [ADR-0031](../../../docs/adr/0031-pytest-with-testinfra-checks-the-path-into-the-corpus.md).
 
 ```sh
 uv run --locked pytest -k <name>
