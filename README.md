@@ -111,6 +111,41 @@ The documentation of each stack lists its workflows. Obey these rules for all st
 
 The state bucket `bootstrap` roots, `live/aws/management/bootstrap` and `live/hetzner/bootstrap`, have no stack entry. They create the backend of the other roots. Run them with plain Terraform, as in [Bootstrap a new state bucket](#bootstrap-a-new-state-bucket).
 
+## Releases
+
+The repository has one version. The [`Release` workflow](./.github/workflows/release-please.yml) runs release-please on each push to `main`. It calculates the next version from the commits since the last release, and keeps one release PR open. The title rules are in the Git section of [AGENTS.md](./AGENTS.md#git).
+
+| PR title | Next version |
+| --- | --- |
+| Any type with `!`, for a [Breaking change](./CONTEXT-MAP.md#shared-language) | Major |
+| `feat` | Minor |
+| `fix`, `perf`, `revert` | Patch |
+| `refactor`, `docs`, `ci`, `test`, `chore` | No release |
+
+The largest change since the last release sets the version. Commits that cause no release go out with the next release, and the release notes do not list them.
+
+### Publish a release
+
+1. Open the release PR, `chore(main): release <version>`, and examine the version and the notes.
+2. Select **Approve workflows to run**. The required check `Validate PR title` does not start before that. A new push to the release PR needs a new approval.
+3. Merge the release PR. The workflow creates the tag and the GitHub Release.
+
+The [GitHub Releases](https://github.com/scottishwidow/scottishwidow-cloud-infrastructure/releases) hold the release notes. There is no `CHANGELOG.md`. Do not edit `.release-please-manifest.json` by hand. The release PR updates it.
+
+### Correct a version before the release
+
+If a merged PR has the wrong type or no `!`, add the correct commit message to the description of that PR:
+
+```text
+BEGIN_COMMIT_OVERRIDE
+feat(honeynet)!: <subject> (#<PR number>)
+
+BREAKING CHANGE: <operator step>
+END_COMMIT_OVERRIDE
+```
+
+Then run the last `Release` workflow run again, or wait for the next push to `main`. The release PR shows the new version. Never write the marker `BEGIN_COMMIT_OVERRIDE` in a PR description for another purpose, because release-please reads the text after it as the commit message.
+
 ## Documentation
 
 - [Architecture decision records](./docs/adr/)
