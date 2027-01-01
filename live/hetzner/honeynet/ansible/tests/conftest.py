@@ -3,7 +3,10 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
+import subprocess
+import sys
 import tempfile
 import urllib.request
 import uuid
@@ -13,6 +16,7 @@ from pathlib import Path
 
 import boto3
 import pytest
+import testinfra
 import yaml
 from botocore.config import Config
 from cryptography import x509
@@ -22,11 +26,13 @@ from cryptography.x509.oid import NameOID
 
 ANSIBLE_DIR = Path(__file__).resolve().parent.parent
 PLAYBOOK_DIR = ANSIBLE_DIR / "playbooks"
+COWRIE_TELNET_PROBE = PLAYBOOK_DIR / "files" / "cowrie_telnet_probe.py"
 REMOTE_SCRIPTS = Path(__file__).resolve().parent / "remote"
 VARIABLE_FILES = (
     PLAYBOOK_DIR / "group_vars" / "all.yml",
     ANSIBLE_DIR / "roles" / "corpus_credential" / "defaults" / "main.yml",
 )
+HONEYPOT_VARIABLE_FILES = (PLAYBOOK_DIR / "group_vars" / "honeypots.yml",)
 JINJA_VARIABLE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 S3_RETRIES = Config(retries={"mode": "standard", "total_max_attempts": 5})
 PROBE_PREFIX = "verify/sensor-credential/"
@@ -151,6 +157,12 @@ class ScratchCertificate:
     key_path: Path
 
 
+@dataclass(frozen=True)
+class SessionEvidenceProbes:
+    nonce: str
+    sent_after: datetime
+
+
 class VectorCutOff:
     def __init__(self, host):
         self._host = host
@@ -165,13 +177,98 @@ class VectorCutOff:
         self._connected = True
 
 
-@pytest.fixture(scope="module")
-def ansible_vars(host):
-    variables = {"playbook_dir": str(PLAYBOOK_DIR)}
-    variables |= host.ansible.get_variables()
-    for path in VARIABLE_FILES:
+def load_ansible_variables(inventory_variables, variable_files):
+    variables = {"playbook_dir": str(PLAYBOOK_DIR)} | inventory_variables
+    for path in variable_files:
         variables |= yaml.safe_load(path.read_text())
     return AnsibleVariables(variables)
+
+
+@pytest.fixture(scope="module")
+def ansible_vars(host):
+    return load_ansible_variables(host.ansible.get_variables(), VARIABLE_FILES)
+
+
+@pytest.fixture(scope="module")
+def honeypot_vars(host):
+    runner = host.backend.ansible_runner
+    names = runner.get_hosts("honeypots")
+    if len(names) != 1:
+        pytest.fail(f"these tests check one Honeypot, the inventory has {names}")
+    return load_ansible_variables(
+        runner.get_variables(names[0]), VARIABLE_FILES + HONEYPOT_VARIABLE_FILES
+    )
+
+
+@pytest.fixture(scope="module")
+def honeypot(request, ansible_vars, honeypot_vars):
+    # testinfra does not read the ProxyCommand in playbooks/group_vars/honeypots.yml.
+    ansible_cfg = configparser.ConfigParser()
+    ansible_cfg.read(ANSIBLE_DIR / "ansible.cfg")
+    user = ansible_cfg.get("defaults", "remote_user")
+    ssh_args = ansible_cfg.get("ssh_connection", "ssh_args")
+    identity_file = request.config.option.ssh_identity_file
+    address = honeypot_vars["ansible_host"]
+    jump = (
+        f"ssh -q {ssh_args} -i {shlex.quote(identity_file)} -p {ansible_vars['ansible_port']} "
+        f"-W {address}:22 {user}@{ansible_vars['ansible_host']}"
+    )
+    return testinfra.get_host(
+        f"ssh://{user}@{address}",
+        ssh_identity_file=identity_file,
+        ssh_extra_args=f"{ssh_args} -o {shlex.quote(f'ProxyCommand={jump}')}",
+        sudo=True,
+    )
+
+
+@pytest.fixture(scope="module")
+def run_in_cowrie(ansible_vars):
+    def run(command):
+        subprocess.run(
+            [
+                sys.executable,
+                str(COWRIE_TELNET_PROBE),
+                "--host",
+                ansible_vars["ansible_host"],
+                "--username",
+                ansible_vars["verify_cowrie_username"],
+                "--password",
+                ansible_vars["verify_cowrie_password"],
+                "--command",
+                command,
+            ],
+            capture_output=True,
+            timeout=120,
+            check=False,
+        )
+
+    return run
+
+
+@pytest.fixture(scope="module")
+def session_evidence_probes(honeypot, ansible_vars, run_in_cowrie):
+    epoch = int(honeypot.check_output("date +%s"))
+    # The Hunt views find this traffic by corpus_views_verification_cowrie_input_pattern,
+    # which accepts only digits after the prefix.
+    nonce = f"session-evidence-{epoch}"
+    run_in_cowrie(f"echo {nonce}")
+    subprocess.run(
+        [
+            "curl",
+            "--silent",
+            "--max-time",
+            "20",
+            "--user",
+            f"{nonce}:{ansible_vars['verify_opencanary_password']}",
+            "--output",
+            "/dev/null",
+            f"ftp://{ansible_vars['ansible_host']}/",
+        ],
+        capture_output=True,
+        timeout=60,
+        check=False,
+    )
+    return SessionEvidenceProbes(nonce, datetime.fromtimestamp(epoch, UTC))
 
 
 @pytest.fixture(scope="module")
