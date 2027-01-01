@@ -114,6 +114,7 @@ Every packet between the internet and a Honeypot goes through the Sensor. The Ho
 | --- | --- | --- |
 | Attack on a honeypot port | Sensor DNAT, then forward chain | Cowrie or OpenCanary answers. |
 | New Honeypot connection to the internet | Forward chain, rule 1 | Dropped (Containment). |
+| Honeypot to another Honeypot | Private network, not through the Sensor | Dropped by the nftables rules of the other Honeypot. |
 | Honeypot HTTP, HTTPS or DNS to the internet | Sensor DNAT to the Sinkhole | The Sinkhole answers. Nothing leaves the Honeynet. |
 | Honeypot apt and image pulls | Squid on `10.20.0.2:3128` | Allowlisted domains only. |
 | Operator SSH | Sensor `:2222`, then ProxyCommand to Honeypot `:22` | Key only, from `admin_cidrs`. |
@@ -161,10 +162,10 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 | `apply` | Applies `bootstrap`, generates the Sensor CA, then applies `corpus`, `sensor_writer`, `network`, `sensor`, `honeypots` and `hunt`, in that order. |
 | `destroy` | Destroys `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap`, in that order, then deletes `pki/`. It never destroys `corpus`. |
 | `configure` | Writes the inventory from the Terraform outputs, then runs `site.yml`. |
-| `verify` | Runs `verify.yml` against the Sensor and the Honeypots, then the pytest checks of each Honeypot Address, of Containment and of the path from each Honeypot through the Sensor to the Corpus. |
+| `verify` | Runs `verify.yml` against the Sensor and the Honeypots, then the pytest checks of each Honeypot Address, of Containment, of the isolation between Honeypots and of the path from each Honeypot through the Sensor to the Corpus. |
 | `apply-hunt` | Applies `hunt` alone. |
 | `configure-hunt` | Installs DuckDB and JupyterLab on the Hunt Host and creates the normalising views. |
-| `verify-hunt` | Runs the Hunt `verify.yml`. Run `verify` first. |
+| `verify-hunt` | Runs the pytest checks of the normalising views, then the Hunt `verify.yml`. Run `verify` first. |
 | `hunt-notebook` | Prints the JupyterLab URL with its token and forwards a local port to the Hunt Host over SSM. |
 | `refresh-address-registry` | Builds one Registry Release on the workstation and uploads it to the Address Registry. See [Address Registry refresh](#address-registry-refresh). |
 | `destroy-corpus` | Destroys `corpus` alone. See [Full teardown](#full-teardown). |
@@ -197,7 +198,7 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
 
    ```sh
    atmos workflow configure-hunt -f honeynet  # installs DuckDB and JupyterLab, creates the normalising views
-   atmos workflow verify-hunt -f honeynet     # runs the Hunt verify.yml
+   atmos workflow verify-hunt -f honeynet     # runs the view tests, then the Hunt verify.yml
    ```
 
    Run `verify` before `verify-hunt`. `verify-hunt` reads the Session Evidence probe that `verify` sends, and it finds only a probe from the last 7 days.
@@ -315,7 +316,7 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 ## Rules
 
 - User data owns sysctl and nftables on all hosts. Ansible only checks them.
-- A change to the honeypot ports, the DNAT or the nftables rules replaces the Sensor. Run `atmos workflow configure -f honeynet` again after the replacement.
+- A change to the honeypot ports, the DNAT or the nftables rules of the Sensor replaces the Sensor. A change to the nftables rules of the Honeypots replaces every Honeypot. Run `atmos workflow configure -f honeynet` again after the replacement.
 - To add a honeypot port, add it to `honeypot_tcp_ports` in the Sensor root. If the port is below 1024, also map it in `honeypot_port_redirects` in `stacks/_honeynet-defaults.yaml`. Port 445 is the exception: the Sensor forwards it unchanged, so that Suricata sees the port that ET Open SMB rules name, and Docker on the Honeypot maps it.
 - To change the number of Honeypots, set `honeypot_count` in `stacks/_honeynet-defaults.yaml`. Each Honeypot needs a Persona in `ansible/playbooks/host_vars/<Honeypot>.yml`. Apply `bootstrap`, `sensor` and `honeypots`, in that order. Terraform replaces the Sensor. Then run `configure`.
 - To remove a Honeypot, first set `delete_protection = false` on the `honeypot_address` module and apply `bootstrap`. Then decrease `honeypot_count`, and apply `honeypots`, `sensor` and `bootstrap`, in that order. Set `delete_protection` back to `true` and apply `bootstrap` again.

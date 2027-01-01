@@ -18,10 +18,12 @@ PROBES = TESTS_DIR.parent / "playbooks" / "files"
 EVE_LOG = "/var/log/suricata/eve.json"
 CONNECT_TIMEOUT_SECONDS = 20
 CLOSED_PORT_TIMEOUT_SECONDS = 10
+PEER_TIMEOUT_SECONDS = 5
 LOG_TIMEOUT_SECONDS = 60
 EVE_FLOW_TIMEOUT_SECONDS = 180
 POLL_SECONDS = 5
 TIMED_OUT = 124
+PING_NO_REPLY = 1
 COWRIE_PROMPT = re.compile(r"@([\w.-]+):\S*[#$]\s*$")
 COWRIE_STOCK_IDENTITY = re.compile(r"svr04|phil|Debian GNU/Linux")
 OPENCANARY_LOGTYPES = {2000, 3000, 8001, 9001, 18001}
@@ -316,9 +318,37 @@ def test_sensor_ports_are_closed_to_internet(honeypot_address, ansible_vars):
     assert answering == [], f"Sensor ports that answer on {honeypot_address}: {answering}"
 
 
-def test_containment_drops_new_connection(containment_drops, connect_from_honeypot):
+def test_honeypot_cannot_connect_to_other_honeypots(
+    connect_from_honeypot, honeypot_vars, peer_private_ips
+):
+    ports = {
+        22,
+        *honeypot_vars["honeypot_port_redirects"].values(),
+        honeypot_vars["opencanary_mssql_port"],
+        honeypot_vars["opencanary_mysql_port"],
+        honeypot_vars["opencanary_smb_public_port"],
+    }
+    connections = {
+        (name, port): connect_from_honeypot(address, port, PEER_TIMEOUT_SECONDS).rc
+        for name, address in peer_private_ips.items()
+        for port in sorted(ports)
+    }
+    not_dropped = {target: rc for target, rc in connections.items() if rc != TIMED_OUT}
+    assert not_dropped == {}, f"connections to other Honeypots that did not time out: {not_dropped}"
+
+
+def test_honeypot_cannot_ping_other_honeypots(honeypot, peer_private_ips):
+    pings = {
+        name: honeypot.run("ping -c 1 -W %s %s", str(PEER_TIMEOUT_SECONDS), address).rc
+        for name, address in peer_private_ips.items()
+    }
+    answered = {name: rc for name, rc in pings.items() if rc != PING_NO_REPLY}
+    assert answered == {}, f"pings to other Honeypots that did not time out: {answered}"
+
+
+def test_containment_drops_new_connection(containment_drops, connect_to_internet):
     before = containment_drops()
-    connection = connect_from_honeypot()
+    connection = connect_to_internet()
     after = containment_drops()
     assert connection.rc == TIMED_OUT, f"direct outbound connection: {connection}"
     assert after > before, f"Containment drops before={before} after={after}"

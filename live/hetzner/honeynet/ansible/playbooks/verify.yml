@@ -142,7 +142,7 @@
         fail_msg: "global IPv4={{ verify_ipv4.stdout_lines }}"
       when: not verify_is_sensor
 
-- name: Verify the Sinkhole and SSH isolation from each Honeypot
+- name: Verify the Sinkhole from each Honeypot
   hosts: honeypots
   gather_facts: false
   become: false
@@ -151,7 +151,6 @@
     - ../vars/sinkhole.yml
 
   vars:
-    verify_peer_honeypots: "{{ groups['honeypots'] | difference([inventory_hostname]) }}"
     verify_eve_log: /var/log/suricata/eve.json
 
   tasks:
@@ -242,16 +241,7 @@
       changed_when: false
       failed_when: false
 
-    - name: Open an SSH connection to the other Honeypots
-      ansible.builtin.wait_for:
-        host: "{{ hostvars[item].ansible_host }}"
-        port: 22
-        timeout: 10
-      loop: "{{ verify_peer_honeypots }}"
-      register: verify_peer_ssh
-      failed_when: false
-
-    - name: Require the Sinkhole marker over HTTP and HTTPS, its EVE http event, the Sinkhole DNS answers and no SSH between Honeypots
+    - name: Require the Sinkhole marker over HTTP and HTTPS, its EVE http event and the Sinkhole DNS answers
       vars:
         verify_dns_a_answer: >-
           ^{{ verify_dns_query_name | regex_escape }}\.\s+\d+\s+IN\s+A\s+{{ sinkhole_dns_answer | regex_escape }}$
@@ -268,14 +258,12 @@
           - "verify_sinkhole_dns.results | map(attribute='stdout') | reject('search', 'status: NOERROR') | list == []"
           - verify_dns_a_results | map(attribute='stdout') | reject('search', verify_dns_a_answer, multiline=true) | list == []
           - "verify_dns_aaaa_results | map(attribute='stdout') | reject('search', 'ANSWER: 0,') | list == []"
-          - verify_peer_ssh.results | map(attribute='msg', default='') | reject('search', 'Timeout') | list == []
         fail_msg: >-
           Sinkhole HTTP and HTTPS={{ verify_sinkhole_requests.results | map(attribute='stdout', default='') | list }}
           {{ verify_sinkhole_requests.results | map(attribute='stderr', default='') | list }};
           EVE http events of {{ verify_sinkhole_path }}={{ verify_sinkhole_http_events }};
           Sinkhole DNS={{ verify_sinkhole_dns.results | map(attribute='stdout', default='') | list }}
-          {{ verify_sinkhole_dns.results | map(attribute='stderr', default='') | list }};
-          SSH to the other Honeypots={{ verify_peer_ssh.results | map(attribute='msg', default='connected') | list }}
+          {{ verify_sinkhole_dns.results | map(attribute='stderr', default='') | list }}
 
 - name: Verify the allowlist proxy from each Honeypot
   hosts: honeypots

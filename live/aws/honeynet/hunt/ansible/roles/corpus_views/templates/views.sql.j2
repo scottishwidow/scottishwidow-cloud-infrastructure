@@ -71,7 +71,7 @@ EXISTS (
                 {{ src_ip }} = marker.operator_ip
                 OR {{ dest_ip }} = marker.operator_ip
                 OR (
-                    starts_with({{ src_ip }}, '{{ corpus_views_verification_honeynet_address_prefix }}')
+                    starts_with({{ src_ip }}, '{{ corpus_views_honeynet_address_prefix }}')
                     AND {{ dest_ip }} IN ({% for address in corpus_views_verification_outbound_addresses %}'{{ address }}'{{ ', ' if not loop.last }}{% endfor %})
                 )
             )
@@ -430,10 +430,17 @@ FROM opencanary_events
 WHERE src_port > 0
 GROUP BY host, dt, src_ip, src_port, dest_port;
 
--- The join contract is src_ip, src_port and a 5-second window. The Sensor DNAT
--- rewrites the destination only, so the attacker address and port reach the
--- Honeypot unchanged. The window is at least five times the clock skew that the
+{% include 'honeypot_private_ip.sql.j2' %}
+
+-- The join contract is the Honeypot, src_ip, src_port and a 5-second window. The
+-- Sensor DNAT rewrites the destination only, so the attacker address and port reach
+-- the Honeypot unchanged. The window is at least five times the clock skew that the
 -- Honeynet verification run asserts.
+--
+-- One attacker can use the same source port for two Honeypots in the window. The
+-- flow holds the private IP of its Honeypot, and the session holds the Honeypot name
+-- in host. The session dest_ip is the address of the container, so the join does not
+-- use it.
 --
 -- The flow and the session must also have the same dt. Then a filter on dt
 -- prunes the partitions of both sources. A flow that starts on one UTC date and
@@ -475,6 +482,7 @@ SELECT
 FROM suricata_flows AS flow
 JOIN honeypot_sessions AS session
     ON session.dt = flow.dt
+    AND honeypot_private_ip(session.host) = flow.dest_ip
     AND session.src_ip = flow.src_ip
     AND session.src_port = flow.src_port
     AND session.session_start BETWEEN flow.flow_start - INTERVAL 5 SECOND AND flow.flow_end + INTERVAL 5 SECOND;

@@ -53,9 +53,10 @@ The cost limit for more Honeypots is EUR 10 a month.
 
 - A change to the number of Honeypots changes the Sensor user data, so Terraform
   replaces the Sensor.
-- The Honeypots share one private network. A Honeypot can open a connection to the
-  honeypot ports of another Honeypot on its private IP. This traffic does not
-  pass the Sensor, so Suricata does not see it. SSH between Honeypots is closed.
+- The Honeypots share one private network. Traffic between two Honeypots does not
+  pass the Sensor, so Containment cannot stop it and Suricata does not see it. The
+  nftables rules of each Honeypot drop all traffic from the Honeynet range, except
+  from the Sensor.
 - All Honeypot Addresses are in the Hetzner ASN and in one location.
 - One Sensor carries the traffic of every Honeypot. When it stops, every
   Honeypot is offline.

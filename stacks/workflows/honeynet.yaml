@@ -99,7 +99,8 @@ workflows:
   verify:
     description: >-
       Run verify.yml against the Sensor and the Honeypots, then the pytest checks of each
-      Honeypot Address, of Containment and of the path from each Honeypot to the Corpus.
+      Honeypot Address, of Containment, of the isolation between Honeypots and of the path
+      from each Honeypot to the Corpus.
     stack: honeynet
     working_directory: .
     steps:
@@ -146,11 +147,15 @@ workflows:
           ansible-playbook playbooks/site.yml
 
   verify-hunt:
-    description: Run the Hunt verify.yml. Run the verify workflow first.
+    description: Run the pytest checks of the normalising views, then the Hunt verify.yml. Run the verify workflow first.
     stack: honeynet
     working_directory: .
     steps:
       - *require_aws_profile
+      - name: verify-views
+        type: shell
+        working_directory: live/aws/honeynet/hunt/ansible
+        command: uv run --locked pytest
       - *init_hunt
       - name: verify
         type: shell

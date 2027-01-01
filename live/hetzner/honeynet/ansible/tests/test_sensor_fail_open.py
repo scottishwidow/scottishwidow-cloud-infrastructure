@@ -51,9 +51,9 @@ def test_honeypot_answers_with_suricata_stopped(honeypot_address, port, greeting
 
 
 @pytest.mark.usefixtures("suricata_stopped")
-def test_containment_holds_with_suricata_stopped(containment_drops, connect_from_honeypot):
+def test_containment_holds_with_suricata_stopped(containment_drops, connect_to_internet):
     before = containment_drops()
-    connection = connect_from_honeypot()
+    connection = connect_to_internet()
     after = containment_drops()
     assert connection.rc == TIMED_OUT, f"direct outbound connection: {connection}"
     assert after > before, f"Containment drops before={before} after={after}"

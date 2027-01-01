@@ -35,7 +35,10 @@ VARIABLE_FILES = (
     ANSIBLE_DIR / "roles" / "corpus_credential" / "defaults" / "main.yml",
     ANSIBLE_DIR / "vars" / "sinkhole.yml",
 )
-HONEYPOT_VARIABLE_FILES = (PLAYBOOK_DIR / "group_vars" / "honeypots.yml",)
+HONEYPOT_VARIABLE_FILES = (
+    ANSIBLE_DIR / "roles" / "opencanary" / "defaults" / "main.yml",
+    PLAYBOOK_DIR / "group_vars" / "honeypots.yml",
+)
 JINJA_VARIABLE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 S3_RETRIES = Config(retries={"mode": "standard", "total_max_attempts": 5})
 PROBE_PREFIX = "verify/sensor-credential/"
@@ -229,6 +232,18 @@ def honeypot_address(honeypot_addresses, honeypot_name):
 
 
 @pytest.fixture(scope="module")
+def peer_private_ips(ansible_vars, honeypot_name):
+    peers = {
+        name: forwarding["private_ip"]
+        for name, forwarding in ansible_vars["honeypot_forwarding"].items()
+        if name != honeypot_name
+    }
+    if not peers:
+        pytest.skip("the Honeynet has one Honeypot")
+    return peers
+
+
+@pytest.fixture(scope="module")
 def honeypot(request, ansible_vars, honeypot_vars):
     # testinfra does not read the ProxyCommand in playbooks/group_vars/honeypots.yml.
     ansible_cfg = configparser.ConfigParser()
@@ -322,13 +337,21 @@ def containment_drops(host):
 
 
 @pytest.fixture
-def connect_from_honeypot(honeypot, ansible_vars):
-    target = (
-        f"/dev/tcp/{ansible_vars['verify_internet_host']}/{ansible_vars['verify_contained_port']}"
-    )
+def connect_from_honeypot(honeypot):
+    def connect(address, port, timeout=10):
+        return honeypot.run(
+            "timeout %s bash -c %s", str(timeout), f"exec 3<>/dev/tcp/{address}/{port}"
+        )
 
+    return connect
+
+
+@pytest.fixture
+def connect_to_internet(connect_from_honeypot, ansible_vars):
     def connect():
-        return honeypot.run("timeout 10 bash -c %s", f"exec 3<>{target}")
+        return connect_from_honeypot(
+            ansible_vars["verify_internet_host"], ansible_vars["verify_contained_port"]
+        )
 
     return connect
 
