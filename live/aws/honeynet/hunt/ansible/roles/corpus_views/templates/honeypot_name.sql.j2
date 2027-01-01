@@ -1,0 +1,13 @@
+-- The host number of an address in the Honeynet network. NULL for any other address.
+CREATE MACRO honeynet_host_number(address) AS
+    TRY_CAST(nullif(regexp_extract(address, '^{{ corpus_views_honeynet_address_prefix | regex_escape }}([1-9][0-9]{0,2})$', 1), '') AS INTEGER);
+
+-- honeypot_name(address) gives the name honeypot-N of the Honeypot with this private
+-- IP. It is the inverse of honeypot_private_ip, so it also knows a Honeypot that no
+-- longer exists. It gives NULL for any other address. The last host number of the
+-- Honeynet network is 254.
+CREATE MACRO honeypot_name(address) AS
+    CASE
+        WHEN honeynet_host_number(address) BETWEEN {{ corpus_views_honeypot_1_host_number }} AND 254
+            THEN 'honeypot-' || (honeynet_host_number(address) - {{ corpus_views_honeypot_1_host_number }} + 1)
+    END;

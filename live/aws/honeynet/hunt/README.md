@@ -50,7 +50,7 @@ uv run --locked pytest
 | Role | Does |
 | --- | --- |
 | `duckdb` | Installs the DuckDB CLI and the `httpfs` and `aws` extensions with pinned checksums, writes the session file with one secret for the Corpus and one for the Address Registry, and installs the `hunt` command |
-| `corpus_views` | Creates the normalising views and the `address_owner`, `fetch_command_count` and `honeypot_private_ip` macros in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
+| `corpus_views` | Creates the normalising views and the `address_owner`, `fetch_command_count`, `honeynet_host_number`, `honeypot_name` and `honeypot_private_ip` macros in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
 | `notebook` | Installs uv with a pinned checksum, the Python environment from [`uv.lock`](./ansible/roles/notebook/files/uv.lock), the JupyterLab service `hunt-notebook` and the IPython startup file that opens `con`. It fails when the `duckdb` version in `uv.lock` is not `duckdb_version`. |
 
 The database holds views only. Every query reads the Corpus over S3, so a rewritten view runs again over all stored records with no reprocessing.
@@ -58,7 +58,7 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | View | Holds |
 | --- | --- |
 | `corpus_records` | Every Corpus record, verbatim |
-| `suricata_records`, `suricata_events`, `suricata_alerts`, `suricata_flows` | Suricata EVE records. `suricata_alerts.mitre_technique_ids` holds the ATT&CK technique IDs from the rule metadata. |
+| `suricata_records`, `suricata_events`, `suricata_alerts`, `suricata_flows` | Suricata EVE records. `suricata_alerts.mitre_technique_ids` holds the ATT&CK technique IDs from the rule metadata. `honeypot` in the events, alerts and flows views holds the Honeypot name. See [Suricata records of one Honeypot](#suricata-records-of-one-honeypot). |
 | `cowrie_records`, `cowrie_events` | Cowrie records. `cowrie_events.sinkholed` is true for a download that the Sinkhole answered. |
 | `opencanary_records`, `opencanary_events` | OpenCanary records |
 | `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary. `input_events` counts the commands of a Cowrie session. `fetch_commands` counts the `wget`, `curl`, `tftp` and `ftpget` commands in its input that have a URL, address or host name. `download_events` counts its download events, successful and failed. `sinkholed_downloads` counts the downloads that the Sinkhole answered. The four counts are NULL for OpenCanary. See [Fetch attempts](#fetch-attempts). |
@@ -128,6 +128,23 @@ After `configure-hunt` changes the views or the session settings, restart the ke
 
 Notebooks stay in `/var/lib/hunt-notebook/notebooks` on the Hunt Host. They are lost when the Hunt Host is destroyed. To keep a notebook, download it from JupyterLab first.
 
+### Suricata records of one Honeypot
+
+Suricata records hold the private IP of the Honeypot, and their `host` is the Sensor. To select one Honeypot, filter on `honeypot`:
+
+```sql
+SELECT event_time, src_ip, dest_ip, dest_port, signature
+FROM suricata_alerts
+WHERE dt >= current_date - 7
+    AND honeypot = 'honeypot-2'
+    AND NOT verification
+ORDER BY event_time;
+```
+
+`honeypot` holds the name when the Honeypot is the source or the destination of the record. A Honeypot is the source of its Sinkhole traffic. `honeypot` is NULL when neither end is a Honeypot.
+
+The name comes from the private IP and the current configuration, not from the record. After a change to `honeypot_1_host_number` or the Honeynet range, older records can get a wrong name or NULL.
+
 ### Fetch attempts
 
 Cowrie can run a fetch command and write no download event. The causes are in [Cowrie fetches](../../../hetzner/honeynet/README.md#cowrie-fetches). To list the sessions with a fetch command and no download event:
@@ -174,7 +191,7 @@ The Corpus does not change. The `destroy` workflow also destroys this root first
 - `corpus_bucket_prefix` and `address_registry_bucket_prefix` must match the same variables in the `corpus` root.
 - `hunt_host_instance_type` must be arm64, to match the AMI.
 - The `duckdb` version in the `notebook` role's [`pyproject.toml`](./ansible/roles/notebook/files/pyproject.toml) and `uv.lock`, and in the [`pyproject.toml`](./ansible/pyproject.toml) and `uv.lock` of the tests, must be `duckdb_version` in the `duckdb` role. Change them together.
-- `honeypot_private_ip` gives the private IP of a Honeypot from `honeypot_1_host_number` in `stacks/_honeynet-defaults.yaml` and `corpus_views_honeynet_address_prefix`, which must match `network_ip_range` in the `network` root. After a change to one of them, `flow_sessions` does not join the older records.
+- `honeypot_private_ip` gives the private IP of a Honeypot, and `honeypot_name` gives the name for a private IP. Both use `honeypot_1_host_number` in `stacks/_honeynet-defaults.yaml` and `corpus_views_honeynet_address_prefix`, which must match `network_ip_range` in the `network` root. After a change to one of them, `flow_sessions` does not join the older records, and [`honeypot`](#suricata-records-of-one-honeypot) can be wrong for them.
 - `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` must match `suricata_hunt_sid_min` and `suricata_hunt_sid_max` in the Honeynet [`group_vars/all.yml`](../../../hetzner/honeynet/ansible/playbooks/group_vars/all.yml).
 - The `sinkholed` column compares `shasum` with the SHA-256 of `sinkhole_response_body` in the Honeynet [`vars/sinkhole.yml`](../../../hetzner/honeynet/ansible/vars/sinkhole.yml). After a change to that file, run `configure` and then `configure-hunt`.
 - The `tags` must not match the management VPC data source in the Nextcloud root.
