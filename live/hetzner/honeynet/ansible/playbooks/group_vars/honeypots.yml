@@ -8,3 +8,5 @@ ansible_ssh_common_args: >-
 cowrie_dir: /opt/cowrie
 
 opencanary_dir: /opt/opencanary
+
+honeypot_persona: "{{ honeypot_release | combine(honeypot_identity) }}"

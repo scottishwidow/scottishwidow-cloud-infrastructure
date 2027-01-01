@@ -20,3 +20,10 @@ resource "hcloud_server" "this" {
     alias_ips  = []
   }
 }
+
+resource "hcloud_floating_ip_assignment" "this" {
+  for_each = var.floating_ip_ids
+
+  floating_ip_id = each.value
+  server_id      = hcloud_server.this.id
+}

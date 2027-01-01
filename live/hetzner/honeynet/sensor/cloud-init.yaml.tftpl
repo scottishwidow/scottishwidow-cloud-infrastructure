@@ -29,6 +29,21 @@ write_files:
       Gateway=${network_gateway_ip}
       GatewayOnLink=yes
 
+%{ if length(floating_addresses) > 0 ~}
+  - path: /etc/netplan/60-floating-ip.yaml
+    owner: root:root
+    permissions: "0600"
+    content: |
+      network:
+        version: 2
+        ethernets:
+          eth0:
+            addresses:
+%{ for address in floating_addresses ~}
+              - ${address}/32
+%{ endfor ~}
+
+%{ endif ~}
   - path: /etc/ssh/sshd_config.d/10-port.conf
     owner: root:root
     permissions: "0644"
@@ -49,9 +64,7 @@ write_files:
       flush ruleset
 
       define honeynet = ${network_ip_range}
-      define sensor_public_ipv4 = ${public_ipv4}
       define sensor_private_ip = ${sensor_private_ip}
-      define honeypot = ${honeypot_ip}
 
       table inet filter {
         chain input {
@@ -88,6 +101,9 @@ write_files:
       }
 
 runcmd:
+%{ if length(floating_addresses) > 0 ~}
+  - netplan apply
+%{ endif ~}
   - systemctl restart systemd-networkd.service
   - sysctl --system
   - systemctl enable --now nftables.service

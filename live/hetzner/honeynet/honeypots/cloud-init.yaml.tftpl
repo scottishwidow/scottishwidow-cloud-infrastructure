@@ -33,18 +33,23 @@ write_files:
       #!/usr/sbin/nft -f
       flush ruleset
 
+      define honeynet = ${network_ip_range}
+      define sensor_private_ip = ${sensor_private_ip}
+
       table inet filter {
         chain input {
           type filter hook input priority filter; policy drop;
           iif "lo" accept
           ct state established,related accept
           ct state invalid drop
+          ip saddr $honeynet ip saddr != $sensor_private_ip drop
           ip protocol icmp accept
-          ip saddr ${sensor_private_ip} tcp dport 22 accept
+          ip saddr $sensor_private_ip tcp dport 22 accept
         }
 
         chain forward {
           type filter hook forward priority filter; policy drop;
+          ip saddr $honeynet ip saddr != $sensor_private_ip drop
           iifname "docker0" accept
           oifname "docker0" accept
           iifname "br-*" accept

@@ -41,10 +41,16 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 | `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the verification run gives no T1497.001 row, that `honeypot_sessions` counts one fetch command, one download and one sinkholed download in that session, that `fetch_command_count` gives the expected count for sample inputs, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, that a 13-month scan completes, that JupyterLab listens on `127.0.0.1` only and refuses a request without the token, that the JupyterLab user cannot write the hunt database or the session file, and that a new notebook kernel reads `flow_sessions`. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
 | `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../hetzner/honeynet/README.md#address-registry-refresh). |
 
+The tests in `ansible/tests/` run the view SQL in a local DuckDB on made-up records. They need no Hunt Host. To run them, start in `live/aws/honeynet/hunt/ansible`:
+
+```sh
+uv run --locked pytest
+```
+
 | Role | Does |
 | --- | --- |
 | `duckdb` | Installs the DuckDB CLI and the `httpfs` and `aws` extensions with pinned checksums, writes the session file with one secret for the Corpus and one for the Address Registry, and installs the `hunt` command |
-| `corpus_views` | Creates the normalising views and the `address_owner` and `fetch_command_count` macros in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
+| `corpus_views` | Creates the normalising views and the `address_owner`, `fetch_command_count` and `honeypot_private_ip` macros in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
 | `notebook` | Installs uv with a pinned checksum, the Python environment from [`uv.lock`](./ansible/roles/notebook/files/uv.lock), the JupyterLab service `hunt-notebook` and the IPython startup file that opens `con`. It fails when the `duckdb` version in `uv.lock` is not `duckdb_version`. |
 
 The database holds views only. Every query reads the Corpus over S3, so a rewritten view runs again over all stored records with no reprocessing.
@@ -56,7 +62,7 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | `cowrie_records`, `cowrie_events` | Cowrie records. `cowrie_events.sinkholed` is true for a download that the Sinkhole answered. |
 | `opencanary_records`, `opencanary_events` | OpenCanary records |
 | `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary. `input_events` counts the commands of a Cowrie session. `fetch_commands` counts the `wget`, `curl`, `tftp` and `ftpget` commands in its input that have a URL, address or host name. `download_events` counts its download events, successful and failed. `sinkholed_downloads` counts the downloads that the Sinkhole answered. The four counts are NULL for OpenCanary. See [Fetch attempts](#fetch-attempts). |
-| `flow_sessions` | Suricata flows joined to Honeypot sessions, with `input_events`, `fetch_commands`, `download_events` and `sinkholed_downloads` of the session |
+| `flow_sessions` | Suricata flows joined to the sessions of the same Honeypot, with `input_events`, `fetch_commands`, `download_events` and `sinkholed_downloads` of the session |
 | `alert_sessions` | One row for each Suricata alert, with its flow and Honeypot session. The join is on `host`, `flow_id` and `dt`, not on time. `flow_recorded` is false when the flow record is not in the same `dt` as the alert. This includes a flow that has not ended yet and a flow that ends on the next UTC date. When `flow_recorded` is true and `source` is NULL, no Honeypot session matches the flow. |
 | `corpus_coverage` | One row for each `source`, `host` and `dt`, with the first and last event time and the record count |
 | `address_registry` | The IPv4 ranges of the pinned Registry Release, with `asn`, `as_organisation` and `country_code` |
@@ -73,7 +79,7 @@ The `apply` workflow applies this root last. To provision the Hunt Host alone, r
 ```sh
 atmos workflow apply-hunt -f honeynet      # applies this root
 atmos workflow configure-hunt -f honeynet  # installs DuckDB and JupyterLab, creates the views
-atmos workflow verify-hunt -f honeynet     # runs verify.yml
+atmos workflow verify-hunt -f honeynet     # runs the view tests, then verify.yml
 ```
 
 Run the Honeynet `verify` workflow before `verify-hunt`. `verify-hunt` looks for the Session Evidence probe from the last 7 days.
@@ -94,7 +100,7 @@ Each `hunt` session and each notebook kernel has a memory limit of 4 GB, `duckdb
 
 Filter on `dt` so that a query reads only the partitions it needs. To compare counts across periods, divide by the collection time in `corpus_coverage`.
 
-The Honeynet `verify` workflow writes its own traffic into the Corpus, and the Corpus keeps it verbatim. The `*_events` views and every view built on them have a `verification` column. To exclude the verification traffic, add `WHERE NOT verification`. The rule is in the comment above `verification_markers` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The marker values are the `corpus_views_verification_*` values in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). They must match the Honeynet `verify.yml` and `group_vars/all.yml`. A view with the `verification` column reads all Cowrie records, also when the query filters on `dt`.
+The Honeynet `verify` workflow writes its own traffic into the Corpus, and the Corpus keeps it verbatim. The `*_events` views and every view built on them have a `verification` column. To exclude the verification traffic, add `WHERE NOT verification`. The rule is in the comment above `verification_markers` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The marker values are the `corpus_views_verification_*` values in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). They must match the Honeynet pytest checks, `verify.yml` and `group_vars/all.yml`. A view with the `verification` column reads all Cowrie records, also when the query filters on `dt`.
 
 The Sinkhole returns one fixed body to every HTTP and HTTPS request, so all the downloads that it answered have one `shasum`. To group downloads by payload, add `WHERE NOT sinkholed`. The Sinkhole answers ports 80 and 443 only, so a loader that uses a different port gives a `cowrie.session.file_download.failed` record.
 
@@ -167,7 +173,8 @@ The Corpus does not change. The `destroy` workflow also destroys this root first
 - The only transport to the Hunt Host is SSM. There is no SSH key and no inbound port.
 - `corpus_bucket_prefix` and `address_registry_bucket_prefix` must match the same variables in the `corpus` root.
 - `hunt_host_instance_type` must be arm64, to match the AMI.
-- The `duckdb` version in the `notebook` role's [`pyproject.toml`](./ansible/roles/notebook/files/pyproject.toml) and `uv.lock` must be `duckdb_version` in the `duckdb` role. Change them together.
+- The `duckdb` version in the `notebook` role's [`pyproject.toml`](./ansible/roles/notebook/files/pyproject.toml) and `uv.lock`, and in the [`pyproject.toml`](./ansible/pyproject.toml) and `uv.lock` of the tests, must be `duckdb_version` in the `duckdb` role. Change them together.
+- `honeypot_private_ip` gives the private IP of a Honeypot from `honeypot_1_host_number` in `stacks/_honeynet-defaults.yaml` and `corpus_views_honeynet_address_prefix`, which must match `network_ip_range` in the `network` root. After a change to one of them, `flow_sessions` does not join the older records.
 - `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` must match `suricata_hunt_sid_min` and `suricata_hunt_sid_max` in the Honeynet [`group_vars/all.yml`](../../../hetzner/honeynet/ansible/playbooks/group_vars/all.yml).
 - The `sinkholed` column compares `shasum` with the SHA-256 of `sinkhole_response_body` in the Honeynet [`vars/sinkhole.yml`](../../../hetzner/honeynet/ansible/vars/sinkhole.yml). After a change to that file, run `configure` and then `configure-hunt`.
 - The `tags` must not match the management VPC data source in the Nextcloud root.

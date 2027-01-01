@@ -40,20 +40,4 @@ cowrie_honeyfs_files:
   - proc/version
   - usr/lib/os-release
 
-cowrie_userdb:
-  - { username: root, password: "123456" }
-  - { username: root, password: "12345678" }
-  - { username: root, password: password }
-  - { username: root, password: admin }
-  - { username: root, password: root123 }
-  - { username: root, password: toor }
-  - { username: root, password: letmein }
-  - { username: root, password: qwerty }
-  - { username: root, password: 1qaz2wsx }
-  - { username: root, password: P@ssw0rd }
-  - { username: root, password: Passw0rd }
-  - { username: root, password: changeme }
-  - { username: root, password: ubuntu }
-  - { username: root, password: web01 }
-  - { username: root, password: "1q2w3e4r" }
-  - { username: root, password: "abc123" }
+cowrie_root_passwords: "{{ honeypot_persona.root_passwords }}"

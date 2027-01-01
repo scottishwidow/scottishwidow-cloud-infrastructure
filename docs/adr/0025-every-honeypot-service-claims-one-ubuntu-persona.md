@@ -4,7 +4,7 @@ Date: 2026-10-17
 
 ## Status
 
-Accepted
+Accepted. [ADR-0034](./0034-each-honeypot-has-its-own-persona.md) replaces this decision.
 
 ## Context
 

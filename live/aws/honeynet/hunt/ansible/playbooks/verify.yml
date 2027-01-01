@@ -302,7 +302,7 @@
         fail_msg: >-
           flow_sessions does not mark Cowrie session {{ verify_probe.session }} on {{ verify_probe.host }},
           dt={{ verify_probe.dt }} as verification traffic. Result: {{ verify_probe_flow }}.
-          Compare the corpus_views_verification_* values with the Honeynet verify.yml.
+          Compare the corpus_views_verification_* values with the Honeynet pytest checks and group_vars/all.yml.
         success_msg: >-
           flow_sessions marks Cowrie session {{ verify_probe.session }} as verification traffic.
 

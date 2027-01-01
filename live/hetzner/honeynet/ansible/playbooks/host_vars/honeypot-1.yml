@@ -1,0 +1,80 @@
+---
+honeypot_identity:
+  hostname: web01
+  admin_username: deploy
+  root_password_hash: $6$xn23gmM61Pgke3EE$DrC3TyooPI9Bl7y1Md5pLaI9wKN0Ni6StyGweXc00Q7c6Oz0mrsDORQTHggktkxt3DEKV4COZts1JwOKOZA0u.
+  admin_password_hash: $6$JgRromAZASiqCTuW$R5K/H3tTxfVyu7wK6cgQJiVzzz7L1AkASAPG1SajPZnPPMSxvwlQJjtj8zFk19tZQN32mVOqAd3P/ynR/GhJJ0
+  # Days from 1970-01-01 to the day the host claims it was installed.
+  install_day: 20106
+  pending_updates: 12
+  # Cowrie accepts these for root. Keep verify_cowrie_password of group_vars/all.yml on the list.
+  root_passwords:
+    - "123456"
+    - "12345678"
+    - "password"
+    - "admin"
+    - "root123"
+    - "toor"
+    - "letmein"
+    - "qwerty"
+    - "1qaz2wsx"
+    - "P@ssw0rd"
+    - "Passw0rd"
+    - "changeme"
+    - "ubuntu"
+    - "web01"
+    - "1q2w3e4r"
+    - "abc123"
+  cpu:
+    cores: 2
+    vendor_id: "GenuineIntel"
+    family: 6
+    model: 85
+    model_name: "Intel Xeon Processor (Skylake, IBRS, no TSX)"
+    stepping: 4
+    microcode: "0x1"
+    mhz: "2099.998"
+    cache_kb: 16384
+    cpuid_level: 13
+    flags: >-
+      fpu vme de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx
+      fxsr sse sse2 ss syscall nx pdpe1gb rdtscp lm constant_tsc rep_good nopl xtopology
+      cpuid tsc_known_freq pni pclmulqdq ssse3 fma cx16 pcid sse4_1 sse4_2 x2apic movbe
+      popcnt tsc_deadline_timer aes xsave avx f16c rdrand hypervisor lahf_lm abm
+      3dnowprefetch cpuid_fault invpcid_single pti ssbd ibrs ibpb fsgsbase tsc_adjust bmi1
+      avx2 smep bmi2 erms invpcid mpx avx512f avx512dq rdseed adx smap clflushopt clwb
+      avx512cd avx512bw avx512vl xsaveopt xsavec xgetbv1 xsaves arat pku ospke md_clear
+    bugs: >-
+      cpu_meltdown spectre_v1 spectre_v2 spec_store_bypass swapgs taa itlb_multihit
+      mmio_stale_data retbleed gds
+    bogomips: "4199.99"
+  memory_kb:
+    MemTotal: 3911252
+    MemFree: 412376
+    MemAvailable: 2731884
+    Buffers: 93412
+    Cached: 2146728
+    Active: 1210496
+    Inactive: 1897152
+    Active(anon): 731840
+    Inactive(anon): 146308
+    Active(file): 478656
+    Inactive(file): 1750844
+    Unevictable: 27648
+    Mlocked: 27648
+    Dirty: 188
+    AnonPages: 895136
+    Mapped: 312720
+    Shmem: 9476
+    KReclaimable: 159208
+    Slab: 238940
+    SReclaimable: 159208
+    SUnreclaim: 79732
+    KernelStack: 5232
+    PageTables: 10692
+    CommitLimit: 1955624
+    Committed_AS: 2290144
+    VmallocUsed: 22684
+    Percpu: 1520
+    DirectMap4k: 155508
+    DirectMap2M: 3938304

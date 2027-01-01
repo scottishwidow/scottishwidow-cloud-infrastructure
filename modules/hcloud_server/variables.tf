@@ -36,6 +36,12 @@ variable "primary_ipv4_id" {
   default     = null
 }
 
+variable "floating_ip_ids" {
+  description = "IDs of the Floating IPs assigned to the server, by name. The server must also configure each address on its public interface"
+  type        = map(number)
+  default     = {}
+}
+
 variable "network_id" {
   description = "ID of the private network the server is attached to"
   type        = number

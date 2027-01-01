@@ -19,6 +19,7 @@ package = false
 minversion = "9.0"
 strict = true
 testpaths = ["tests"]
+pythonpath = ["tests"]
 addopts = ["--import-mode=importlib", "--hosts=ansible://sensors"]
 timeout = "120"
 timeout_method = "signal"

@@ -22,18 +22,18 @@ variable "sensor_private_ip" {
   default     = "10.20.0.2"
 }
 
-variable "honeypot_1_private_ip" {
-  description = "Private IP of honeypot-1. honeypot-N gets the Nth IP from it. The honeynet stack sets it for the sensor and honeypots roots"
-  type        = string
+variable "honeypot_1_host_number" {
+  description = "Host number of honeypot-1 in the Honeynet network. honeypot-N gets the host number N - 1 above it. The honeynet stack sets it for the sensor and honeypots roots"
+  type        = number
 
   validation {
-    condition     = can(cidrhost("${var.honeypot_1_private_ip}/32", 0))
-    error_message = "honeypot_1_private_ip must be an IPv4 address."
+    condition     = var.honeypot_1_host_number > 2 && floor(var.honeypot_1_host_number) == var.honeypot_1_host_number
+    error_message = "honeypot_1_host_number must be a whole number above 2. The network gateway has host number 1 and the Sensor has host number 2."
   }
 }
 
 variable "honeypot_port_redirects" {
-  description = "Public TCP ports that the Sensor forwards to another port on honeypot-1. Cowrie and OpenCanary listen on the mapped ports. The honeynet stack sets it for the sensor and honeypots roots"
+  description = "Public TCP ports that the Sensor forwards to another port on each Honeypot. Cowrie and OpenCanary listen on the mapped ports. The honeynet stack sets it for the sensor and honeypots roots"
   type        = map(number)
   default = {
     21 = 2121
@@ -56,7 +56,7 @@ variable "collector_port" {
 }
 
 variable "honeypot_count" {
-  description = "Number of identical Honeypots. They are named honeypot-1 to honeypot-N"
+  description = "Number of Honeypots. They are named honeypot-1 to honeypot-N. The honeynet stack sets it for the bootstrap, sensor and honeypots roots"
   type        = number
   default     = 1
 

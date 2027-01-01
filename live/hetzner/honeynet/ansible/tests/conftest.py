@@ -23,16 +23,22 @@ from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from cryptography.x509.oid import NameOID
+from testinfra.utils.ansible_runner import AnsibleRunner
 
 ANSIBLE_DIR = Path(__file__).resolve().parent.parent
 PLAYBOOK_DIR = ANSIBLE_DIR / "playbooks"
 COWRIE_TELNET_PROBE = PLAYBOOK_DIR / "files" / "cowrie_telnet_probe.py"
 REMOTE_SCRIPTS = Path(__file__).resolve().parent / "remote"
+EVE_LOG = "/var/log/suricata/eve.json"
 VARIABLE_FILES = (
     PLAYBOOK_DIR / "group_vars" / "all.yml",
     ANSIBLE_DIR / "roles" / "corpus_credential" / "defaults" / "main.yml",
+    ANSIBLE_DIR / "vars" / "sinkhole.yml",
 )
-HONEYPOT_VARIABLE_FILES = (PLAYBOOK_DIR / "group_vars" / "honeypots.yml",)
+HONEYPOT_VARIABLE_FILES = (
+    ANSIBLE_DIR / "roles" / "opencanary" / "defaults" / "main.yml",
+    PLAYBOOK_DIR / "group_vars" / "honeypots.yml",
+)
 JINJA_VARIABLE = re.compile(r"\{\{\s*(\w+)\s*\}\}")
 S3_RETRIES = Config(retries={"mode": "standard", "total_max_attempts": 5})
 PROBE_PREFIX = "verify/sensor-credential/"
@@ -56,6 +62,17 @@ def pytest_configure(config):
         ansible_cfg.read(ANSIBLE_DIR / "ansible.cfg")
         private_key_file = ansible_cfg.get("defaults", "private_key_file")
         config.option.ssh_identity_file = os.path.expanduser(private_key_file)
+
+
+def pytest_generate_tests(metafunc):
+    if "honeypot_name" not in metafunc.fixturenames:
+        return
+    names = AnsibleRunner.get_runner(metafunc.config.option.ansible_inventory).get_hosts(
+        "honeypots"
+    )
+    if not names:
+        raise pytest.UsageError("the inventory has no Honeypot")
+    metafunc.parametrize("honeypot_name", names, scope="module")
 
 
 class AnsibleVariables:
@@ -190,14 +207,40 @@ def ansible_vars(host):
 
 
 @pytest.fixture(scope="module")
-def honeypot_vars(host):
-    runner = host.backend.ansible_runner
-    names = runner.get_hosts("honeypots")
-    if len(names) != 1:
-        pytest.fail(f"these tests check one Honeypot, the inventory has {names}")
+def honeypot_vars(host, honeypot_name):
     return load_ansible_variables(
-        runner.get_variables(names[0]), VARIABLE_FILES + HONEYPOT_VARIABLE_FILES
+        host.backend.ansible_runner.get_variables(honeypot_name),
+        (
+            *VARIABLE_FILES,
+            *HONEYPOT_VARIABLE_FILES,
+            PLAYBOOK_DIR / "host_vars" / f"{honeypot_name}.yml",
+        ),
     )
+
+
+@pytest.fixture(scope="module")
+def honeypot_addresses(ansible_vars):
+    return {
+        name: forwarding["address"]
+        for name, forwarding in ansible_vars["honeypot_forwarding"].items()
+    }
+
+
+@pytest.fixture(scope="module")
+def honeypot_address(honeypot_addresses, honeypot_name):
+    return honeypot_addresses[honeypot_name]
+
+
+@pytest.fixture(scope="module")
+def peer_private_ips(ansible_vars, honeypot_name):
+    peers = {
+        name: forwarding["private_ip"]
+        for name, forwarding in ansible_vars["honeypot_forwarding"].items()
+        if name != honeypot_name
+    }
+    if not peers:
+        pytest.skip("the Honeynet has one Honeypot")
+    return peers
 
 
 @pytest.fixture(scope="module")
@@ -222,31 +265,99 @@ def honeypot(request, ansible_vars, honeypot_vars):
 
 
 @pytest.fixture(scope="module")
-def run_in_cowrie(ansible_vars):
-    def run(command):
-        subprocess.run(
+def open_cowrie_session(ansible_vars):
+    def open_session(address, command, password=None, timeout=30):
+        return subprocess.run(
             [
                 sys.executable,
                 str(COWRIE_TELNET_PROBE),
                 "--host",
-                ansible_vars["ansible_host"],
+                address,
                 "--username",
                 ansible_vars["verify_cowrie_username"],
                 "--password",
-                ansible_vars["verify_cowrie_password"],
+                password or ansible_vars["verify_cowrie_password"],
                 "--command",
                 command,
+                "--timeout",
+                str(timeout),
             ],
             capture_output=True,
+            text=True,
             timeout=120,
             check=False,
         )
+
+    return open_session
+
+
+@pytest.fixture(scope="module")
+def run_in_cowrie(open_cowrie_session, honeypot_address):
+    def run(command, **options):
+        return open_cowrie_session(honeypot_address, command, **options)
 
     return run
 
 
 @pytest.fixture
-def session_evidence_probes(honeypot, ansible_vars, run_in_cowrie):
+def eve_offset(host):
+    return int(host.check_output("stat --format %%s %s", EVE_LOG))
+
+
+@pytest.fixture
+def read_canary_event(host, workstation_ip, honeypot_vars):
+    script = (REMOTE_SCRIPTS / "eve_canary.py").read_text()
+
+    def read(offset, sid, action):
+        result = host.run(
+            "python3 -c %s %s %s %s %s %s %s",
+            script,
+            EVE_LOG,
+            str(offset),
+            workstation_ip,
+            honeypot_vars["ansible_host"],
+            str(sid),
+            action,
+        )
+        return json.loads(result.stdout) if result.rc == 0 and result.stdout.strip() else None
+
+    return read
+
+
+@pytest.fixture
+def containment_drops(host):
+    def read():
+        chain = host.check_output("nft list chain inet filter forward")
+        counter = re.search(r"counter packets (\d+)", chain)
+        if counter is None:
+            pytest.fail(f"the forward chain has no Containment counter: {chain}")
+        return int(counter.group(1))
+
+    return read
+
+
+@pytest.fixture
+def connect_from_honeypot(honeypot):
+    def connect(address, port, timeout=10):
+        return honeypot.run(
+            "timeout %s bash -c %s", str(timeout), f"exec 3<>/dev/tcp/{address}/{port}"
+        )
+
+    return connect
+
+
+@pytest.fixture
+def connect_to_internet(connect_from_honeypot, ansible_vars):
+    def connect():
+        return connect_from_honeypot(
+            ansible_vars["verify_internet_host"], ansible_vars["verify_contained_port"]
+        )
+
+    return connect
+
+
+@pytest.fixture
+def session_evidence_probes(honeypot, honeypot_address, ansible_vars, run_in_cowrie):
     epoch = int(honeypot.check_output("date +%s"))
     # The Hunt views find this traffic by corpus_views_verification_cowrie_input_pattern,
     # which accepts only digits after the prefix.
@@ -262,7 +373,7 @@ def session_evidence_probes(honeypot, ansible_vars, run_in_cowrie):
             f"{nonce}:{ansible_vars['verify_opencanary_password']}",
             "--output",
             "/dev/null",
-            f"ftp://{ansible_vars['ansible_host']}/",
+            f"ftp://{honeypot_address}/",
         ],
         capture_output=True,
         timeout=60,

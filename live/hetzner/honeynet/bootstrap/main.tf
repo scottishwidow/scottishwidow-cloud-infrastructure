@@ -12,3 +12,13 @@ resource "hcloud_primary_ip" "sensor" {
   delete_protection = true
   labels            = { env = "honeynet", management = "bootstrap", role = "sensor" }
 }
+
+module "honeypot_address" {
+  source   = "../../../../modules/hcloud_floating_ip"
+  for_each = local.floating_honeypot_names
+
+  name              = "${each.key}-ipv4"
+  location          = var.location
+  delete_protection = true
+  labels            = { env = "honeynet", management = "bootstrap", role = "honeypot-address" }
+}
