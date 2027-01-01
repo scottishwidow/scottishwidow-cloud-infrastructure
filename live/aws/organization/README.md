@@ -1,28 +1,17 @@
 # Organization
 
-The Organization environment is the `organization` AWS environment. It holds the AWS Organization that the Management account owns, the Member accounts of the organization, and the IAM Identity Center access to each account. For the terms, see [Shared language](../../../CONTEXT-MAP.md#shared-language).
+The `organization` AWS environment holds the AWS Organization that the Management account owns, the Member accounts of the organization, and the IAM Identity Center access to each account. For the terms, see [Shared language](../../../CONTEXT-MAP.md#shared-language).
 
 ## Terraform roots
 
-The environment has two roots: this directory, and the `identity-center` root in a subdirectory. Each root keeps its state in `tf-state-scottishwidow-management`. Both roots are in the `aws-organization` stack.
+Each root keeps its state in `tf-state-scottishwidow-management`. Both roots are in the `aws-organization` stack.
 
 | Root | Stack component | State key | Owns |
 | --- | --- | --- | --- |
 | `organization/` | `aws/organization` | `organization/terraform.tfstate` | The organization, its policy types, its trusted services and its Member accounts |
 | [`organization/identity-center/`](identity-center/README.md) | `aws/organization/identity-center` | `organization/identity-center/terraform.tfstate` | The IAM Identity Center permission sets and account assignments |
 
-The `identity-center` root reads the outputs of the `organization` root. Apply the `organization` root first.
-
-The `organization` root uses the [`organization` module](../../../modules/organization/). The `management_account_id` output gives the ID of the Management account.
-
-| Output | Value |
-| --- | --- |
-| `organization_id` | ID of the organization |
-| `management_account_id` | ID of the Management account |
-| `root_id` | ID of the organization root |
-| `account_ids` | IDs of the Member accounts, keyed like the `accounts` map |
-
-## Workflows
+The `identity-center` root reads the outputs of the `organization` root. Apply the `organization` root first. See [ADR-0032](../../../docs/adr/0032-identity-center-is-a-nested-root-with-a-custom-module.md).
 
 There is no workflow. Use `atmos terraform` on each root.
 
@@ -50,19 +39,14 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The credentials 
      'module.organization.aws_organizations_account.this["development"]' <development-account-id>
    ```
 
-4. Plan, and make sure that the plan changes only tags:
+4. Plan, and make sure that the plan changes only tags. Then apply:
 
    ```sh
    atmos terraform plan aws/organization -s aws-organization
-   ```
-
-5. Apply:
-
-   ```sh
    atmos terraform apply aws/organization -s aws-organization
    ```
 
-6. Provision the `identity-center` root. See [Provisioning](identity-center/README.md#provisioning) in its README.
+5. Provision the `identity-center` root. See [Provisioning](identity-center/README.md#provisioning) in its README.
 
 ## Teardown
 
@@ -89,11 +73,4 @@ To stop managing a Member account and keep it in the organization, do these step
 ## Rules
 
 - Do not put the Management account in the `accounts` map.
-- Do not put workloads in the Management account.
-- The module ignores changes to `role_name` and `iam_user_access_to_billing`. The comment in [`main.tf` of the module](../../../modules/organization/main.tf) gives the reason.
-- IAM Identity Center is not in the `organization` root. It is in the [`identity-center` root](identity-center/README.md).
-
-## Decisions
-
-- [ADR-0031](../../../docs/adr/0031-the-estate-is-an-aws-organization-and-workloads-leave-the-management-account.md): The estate is an AWS Organization and workloads leave the Management account
-- [ADR-0032](../../../docs/adr/0032-identity-center-is-a-nested-root-with-a-custom-module.md): IAM Identity Center is a nested root with a custom module
+- Do not put workloads in the Management account. See [ADR-0031](../../../docs/adr/0031-the-estate-is-an-aws-organization-and-workloads-leave-the-management-account.md).

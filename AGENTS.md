@@ -65,14 +65,9 @@ Before adding, removing, or changing a dependency, read `SECURITY.md` and obey i
   - **Ansible assert**: the check reads one state on one host.
 - **Move the check to pytest** when a change to a `verify.yml` needs inline Python or a retry loop.
 
-### Issue tracker
+## Issues and domain language
 
-Issues live in this repo's GitHub Issues. See `docs/agents/issue-tracker.md`.
-
-### Triage labels
-
-Default label vocabulary (needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix). See `docs/agents/triage-labels.md`.
-
-### Domain docs
-
-Multi-context (monorepo) layout with CONTEXT-MAP.md at the root. See `docs/agents/domain.md`.
+- Issues and PRDs are GitHub issues. Use `gh`.
+- The triage labels are `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human` and `wontfix`.
+- Before you explore an area, read `CONTEXT-MAP.md`, the `CONTEXT.md` of the area and the related ADRs in `docs/adr/`.
+- Use the glossary terms. Tell the user when your work contradicts an ADR.

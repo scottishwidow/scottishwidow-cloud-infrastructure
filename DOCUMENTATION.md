@@ -8,12 +8,20 @@ Documentation states facts about the system as it is. A sentence is a fact when 
 
 1. **Read the source.** Read the Terraform, Ansible, workflows and ADRs that the text describes. This step is complete when you can name the file behind each claim.
 2. **Find the home.** Find the one home of each fact in [Homes](#homes). If another file already holds the fact, link to that file. This step is complete when each fact is in one file only.
-3. **Write.** Obey [Values](#values), [Terms](#terms), [Style](#style) and [Commands](#commands).
+3. **Write.** Obey [Necessity](#necessity), [Values](#values), [Terms](#terms), [Style](#style) and [Commands](#commands).
 4. **Check.** This step is complete when all of these are true:
    - Each claim matches the source. Read the source again for each number, name, path, order, and for each absolute word such as `only`, `every` or `never`.
+   - Each fact that you removed is in the code, in another document, or not necessary. Each ADR link that you removed has a link at the fact that it explains.
    - No other document contradicts the changed text. Search the repository for each term and value that you changed.
    - `pre-commit run --files <changed files>` passes. The `lychee` hook checks the links and anchors in those files.
    - When you renamed or removed a file or a heading, `pre-commit run lychee --all-files` passes. The broken links are in files that you did not change.
+
+## Necessity
+
+Write only what a reader needs and cannot get faster from the code. Before you add text, try to leave it out.
+
+- Do not copy names, descriptions, task lists, outputs or directory trees from Terraform, Ansible or workflow files. The tables that [Homes](#homes) and [Style](#style) name are the only exception.
+- Do not write a README for a root or a role when the code and the environment README hold all its facts.
 
 ## Homes
 
@@ -23,9 +31,9 @@ Documentation states facts about the system as it is. A sentence is a fact when 
 | The contexts and the relations between contexts | `CONTEXT-MAP.md` |
 | The terms of one context, with their `_Avoid_` lists | `CONTEXT.md` of that context |
 | The roots of one environment, with stack component and state key. Workflows, provisioning, teardown, operation, environment rules. | `README.md` of the environment |
-| The resources, inputs, outputs and procedures of one Terraform root | `README.md` of the root |
+| The procedures and hidden constraints of one Terraform root | `README.md` of the root, when necessary |
 | The playbooks of one Ansible directory, and how to run them | `README.md` of the Ansible directory |
-| What one role does, its requirements and variables | `README.md` of the role |
+| The hidden constraints of one role | `README.md` of the role, when necessary |
 | The reason for a decision | An ADR in `docs/adr/` |
 
 A `CONTEXT.md` holds definitions only. Put procedures, root tables and commands in a README, and link to the README from the definition.
@@ -37,7 +45,7 @@ A relation inside one context belongs to that context's documents, not to `CONTE
 The code is the source of truth. A document that copies a value from the code goes stale when the code changes.
 
 - For a value that changes, such as a version, link to the file and key that hold it. Example: "the exact version in `version.constraint.require` of `atmos.yaml`".
-- Write what the code cannot tell: the order, the constraint, the hidden dependency. For the reason of a decision, link to its ADR.
+- Write what the code cannot tell: the order, the constraint, the hidden dependency. For the reason of a decision, link to its ADR at the fact that it explains. Do not list ADRs in a separate section.
 - Describe the system as it is. Leave out dates, plans, options that were rejected, "today", "earlier", "this replaces", and references to PRs or issues.
 
 ## Terms
@@ -50,8 +58,8 @@ The code is the source of truth. A document that copies a value from the code go
 
 - Write in ASD-STE100 Simplified Technical English. Use short sentences and the active voice.
 - Use plain text and Markdown. Never use emojis.
-- Copy the section order of a sibling document of the same kind. An environment README has: Terraform roots, Workflows, Provisioning, Teardown, Operation, Rules, Decisions.
-- Use a table for roots, workflows, outputs and ports.
+- Copy the section order of a sibling document of the same kind. An environment README has: Terraform roots, Workflows, Provisioning, Teardown, Operation, Rules. Leave out a section that has no content.
+- Use a table for roots, workflows and ports.
 - Give each heading in a file a unique text.
 - Use relative links between files in the repository.
 

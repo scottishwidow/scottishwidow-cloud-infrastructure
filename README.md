@@ -2,7 +2,7 @@
 
 ## Environments
 
-Each environment has one Atmos stack. The stack documentation tells how to provision, configure, verify and destroy the environment.
+Each environment has one Atmos stack.
 
 | Environment | Path | Stack | Documentation |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@ For the terms and the relations between the environments, see [CONTEXT-MAP.md](.
 - Terraform 1.10 or later, and earlier than 2.0. The S3 backends use `use_lockfile`, which needs 1.10. The exact constraint of each root is `required_version` in its `versions.tf`.
 - Atmos, at the exact version in `version.constraint.require` of `atmos.yaml`. Atmos stops on another version.
 - Ansible, to configure the hosts.
-- uv, to run the pytest checks of the Honeynet. It installs the Python version in `.python-version` and the packages in `uv.lock` of `live/hetzner/honeynet/ansible`.
+- uv, to run the pytest checks of the Honeynet.
 - OpenSSL 3, for the Sensor CA of the Honeynet.
 
 ### AWS credentials
@@ -52,7 +52,7 @@ The `honeynet` stack gives the token to Terraform as `HCLOUD_TOKEN`, in the `env
 
 ### Bootstrap a new state bucket
 
-A bootstrap root can create its state bucket and keep its own state in that bucket. When the bucket does not exist yet, Terraform cannot initialize the S3 backend. Do these steps in this sequence:
+A bootstrap root can keep its state in the bucket that it creates. When the bucket does not exist yet, do these steps in this sequence:
 
 1. In the bootstrap root, set the bucket and key in the `backend "s3"` block.
 2. Create `backend_override.tf` in the bootstrap root. Git ignores this file.
@@ -76,11 +76,9 @@ A bootstrap root can create its state bucket and keep its own state in that buck
    terraform init -migrate-state
    ```
 
-Do not do these steps when the bucket exists. Use `terraform init` and `terraform apply` as usual.
-
 ### Hetzner bootstrap
 
-`live/hetzner/bootstrap` creates the Hetzner state bucket. It keeps its state locally. Apply the root manually before all other Hetzner roots:
+`live/hetzner/bootstrap` creates the Hetzner state bucket. Apply it before all other Hetzner roots:
 
 ```sh
 cd live/hetzner/bootstrap
@@ -89,15 +87,14 @@ terraform apply
 
 ## Atmos
 
-Atmos orchestrates each root through a stack, in `atmos.yaml` and `stacks/`. Atmos workflows in `stacks/workflows/` own the apply and destroy order of an environment. Each workflow file has the name of its stack and sets that stack. Run Atmos from the repository root, where `atmos.yaml` is:
+The workflows in `stacks/workflows/` own the apply and destroy order of each environment. Run Atmos from the repository root:
 
 ```sh
 atmos workflow <workflow> -f <stack>
 ```
 
-The documentation of each stack lists its workflows. Obey these rules for all stacks:
+These rules apply to all stacks:
 
-- Each workflow stops before Terraform runs if `AWS_PROFILE` or the Hetzner token of the environment is not set.
 - `apply` and `destroy` ask for confirmation at each root.
 - `apply` ends after the last Terraform root. Run `configure` and `verify` separately.
 - There is no `plan` workflow. A root reads earlier roots with data sources, so its plan does not show changes that are not yet applied to those roots. Plan one root at a time:
@@ -109,11 +106,11 @@ The documentation of each stack lists its workflows. Obey these rules for all st
 - No workflow turns off delete protection. Turn off the protection and apply that root before a `destroy` workflow. A protected resource stops the destroy at its root.
 - Stack files are the only source of Terraform variable values. Only secrets come from `TF_VAR_*` or the environment.
 
-The state bucket `bootstrap` roots, `live/aws/management/bootstrap` and `live/hetzner/bootstrap`, have no stack entry. They create the backend of the other roots. Run them with plain Terraform, as in [Bootstrap a new state bucket](#bootstrap-a-new-state-bucket).
+The state bucket `bootstrap` roots, `live/aws/management/bootstrap` and `live/hetzner/bootstrap`, have no stack entry. Run them with plain Terraform, as in [Bootstrap a new state bucket](#bootstrap-a-new-state-bucket).
 
 ## Releases
 
-The repository has one version. The [`Release` workflow](./.github/workflows/release-please.yml) runs release-please on each push to `main`. It calculates the next version from the commits since the last release, and keeps one release PR open. The title rules are in the Git section of [AGENTS.md](./AGENTS.md#git).
+The repository has one version. The [`Release` workflow](./.github/workflows/release-please.yml) runs release-please on each push to `main`. It keeps one release PR open with the next version. The title rules are in the Git section of [AGENTS.md](./AGENTS.md#git).
 
 | PR title | Next version |
 | --- | --- |
@@ -122,7 +119,7 @@ The repository has one version. The [`Release` workflow](./.github/workflows/rel
 | `fix`, `perf`, `revert` | Patch |
 | `refactor`, `docs`, `ci`, `test`, `chore` | No release |
 
-The largest change since the last release sets the version. Commits that cause no release go out with the next release, and the release notes do not list them.
+The largest change since the last release sets the version.
 
 ### Publish a release
 
@@ -130,7 +127,7 @@ The largest change since the last release sets the version. Commits that cause n
 2. Select **Approve workflows to run**. The required check `Validate PR title` does not start before that. A new push to the release PR needs a new approval.
 3. Merge the release PR. The workflow creates the tag and the GitHub Release.
 
-The [GitHub Releases](https://github.com/scottishwidow/scottishwidow-cloud-infrastructure/releases) hold the release notes. There is no `CHANGELOG.md`. Do not edit `.release-please-manifest.json` by hand. The release PR updates it.
+Do not edit `.release-please-manifest.json` by hand. The release PR updates it.
 
 ### Correct a version before the release
 
@@ -145,7 +142,3 @@ END_COMMIT_OVERRIDE
 ```
 
 Then run the last `Release` workflow run again, or wait for the next push to `main`. The release PR shows the new version. Never write the marker `BEGIN_COMMIT_OVERRIDE` in a PR description for another purpose, because release-please reads the text after it as the commit message.
-
-## Documentation
-
-- [Architecture decision records](./docs/adr/)
