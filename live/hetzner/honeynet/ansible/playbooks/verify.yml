@@ -1311,82 +1311,14 @@
         that: verify_timesync.stdout_lines | default([]) == [sensor_private_ip, 'yes']
         fail_msg: "time server and synchronised={{ verify_timesync.stdout_lines | default([]) }}, expected {{ [sensor_private_ip, 'yes'] }}"
 
-- name: Verify the path from each Honeypot through the Sensor to the Corpus
+- name: Verify that each Honeypot holds no Corpus credential and sends only to the Sensor
   hosts: honeypots
   gather_facts: false
 
   vars_files:
     - ../roles/corpus_credential/defaults/main.yml
 
-  vars:
-    verify_sensor: "{{ groups['sensors'] | first }}"
-    verify_corpus_bucket: "{{ hostvars[verify_sensor].corpus_bucket_name }}"
-    verify_corpus_region: "{{ hostvars[verify_sensor].corpus_region }}"
-    verify_collector_address: http://{{ sensor_private_ip }}:{{ collector_port }}
-    verify_cowrie_log: "{{ cowrie_dir }}/var/log/cowrie/cowrie.json"
-    verify_opencanary_log: "{{ opencanary_dir }}/var/opencanary.log"
-    verify_maximum_clock_skew_seconds: 1
-    verify_corpus_delivery_retries: 42
-    verify_corpus_delivery_delay: 10
-
   tasks:
-    - name: Measure the clock offset against the Sensor with an SNTP query
-      ansible.builtin.command:
-        argv:
-          - python3
-          - -c
-          - |
-            import json, socket, struct, sys, time
-            ntp_to_unix_seconds = 2208988800
-            request = b"\x23" + 47 * b"\0"
-            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
-                sock.settimeout(5)
-                sent = time.time()
-                sock.sendto(request, (sys.argv[1], 123))
-                reply, _ = sock.recvfrom(48)
-                received = time.time()
-            def ntp_time(offset):
-                seconds, fraction = struct.unpack("!II", reply[offset:offset + 8])
-                return seconds - ntp_to_unix_seconds + fraction / 2**32
-            server_received, server_sent = ntp_time(32), ntp_time(40)
-            print(json.dumps({
-                "stratum": reply[1],
-                "offset": ((server_received - sent) + (server_sent - received)) / 2,
-            }))
-          - "{{ sensor_private_ip }}"
-      register: verify_clock_offset
-      changed_when: false
-      failed_when: false
-      check_mode: false
-
-    - name: Read the sinks in the Vector config of the Honeypot and the Sensor
-      ansible.builtin.command:
-        argv:
-          - python3
-          - -c
-          - |
-            import json, sys, yaml
-            with open(sys.argv[1]) as config_file:
-                sinks = yaml.safe_load(config_file).get("sinks", {})
-            print(json.dumps({
-                name: {
-                    "type": sink.get("type"),
-                    "address": sink.get("address"),
-                    "buffer": sink.get("buffer", {}).get("type"),
-                    "auth": "auth" in sink,
-                }
-                for name, sink in sinks.items()
-            }))
-          - /etc/vector/vector.yaml
-      delegate_to: "{{ item }}"
-      loop:
-        - "{{ inventory_hostname }}"
-        - "{{ verify_sensor }}"
-      register: verify_vector_sinks
-      changed_when: false
-      failed_when: false
-      check_mode: false
-
     - name: Look for a Corpus credential on the Honeypot  # noqa: risky-shell-pipe
       ansible.builtin.shell:
         cmd: >-
@@ -1408,156 +1340,14 @@
       changed_when: false
       check_mode: false
 
-    - name: Read the Honeypot time before the Session Evidence probes
-      ansible.builtin.shell:
-        cmd: date -u +%Y-%m-%dT%H:%M:%S && date +%s
-      register: verify_session_start
-      changed_when: false
-      check_mode: false
-
-    - name: Keep the start of the Session Evidence probes
-      ansible.builtin.set_fact:
-        verify_session_since: "{{ verify_session_start.stdout_lines[0] }}"
-        verify_session_nonce: session-evidence-{{ verify_session_start.stdout_lines[1] }}
-
-    - name: Run a command with the nonce in a Cowrie session on port 23
-      ansible.builtin.command:
-        argv:
-          - python3
-          - "{{ playbook_dir }}/files/cowrie_telnet_probe.py"
-          - --host
-          - "{{ hostvars[verify_sensor].ansible_host }}"
-          - --port
-          - "23"
-          - --username
-          - "{{ verify_cowrie_username }}"
-          - --password
-          - "{{ verify_cowrie_password }}"
-          - --command
-          - echo {{ verify_session_nonce }}
-      delegate_to: localhost
-      become: false
-      changed_when: false
-      failed_when: false
-
-    - name: Try an OpenCanary FTP login with the nonce as the user name on port 21
-      ansible.builtin.command:
-        argv:
-          - curl
-          - --silent
-          - --max-time
-          - "20"
-          - --user
-          - "{{ verify_session_nonce }}:{{ verify_opencanary_password }}"
-          - --output
-          - /dev/null
-          - ftp://{{ hostvars[verify_sensor].ansible_host }}/
-      delegate_to: localhost
-      become: false
-      changed_when: false
-      failed_when: false
-
-    - name: Read the Session Evidence records of the nonce on the Honeypot
-      ansible.builtin.command:
-        argv:
-          - python3
-          - -c
-          - |
-            import json, sys
-            cowrie_log, opencanary_log, nonce = sys.argv[1:4]
-            found = {}
-            def scan(path, source, time_field, matches):
-                with open(path) as log:
-                    for raw in log:
-                        line = raw.rstrip("\n")
-                        try:
-                            record = json.loads(line)
-                        except ValueError:
-                            continue
-                        if matches(record):
-                            found[source] = {"source": source, "line": line, "dt": record[time_field][:10]}
-                            return
-            scan(cowrie_log, "cowrie", "timestamp",
-                 lambda record: record.get("eventid") == "cowrie.command.input" and nonce in record.get("input", ""))
-            scan(opencanary_log, "opencanary", "utc_time",
-                 lambda record: (record.get("logdata") or {}).get("USERNAME") == nonce)
-            print(json.dumps(sorted(found.values(), key=lambda record: record["source"])))
-          - "{{ verify_cowrie_log }}"
-          - "{{ verify_opencanary_log }}"
-          - "{{ verify_session_nonce }}"
-      register: verify_session_records
-      changed_when: false
-      check_mode: false
-      retries: 12
-      delay: 5
-      until: verify_session_records.stdout | default('[]', true) | from_json | length == 2
-      ignore_errors: true
-
-    - name: Find each Session Evidence record in the Corpus under the partition of its source and Honeypot
-      ansible.builtin.shell:
-        cmd: |
-          aws s3api list-objects-v2 --region "$VERIFY_REGION" --bucket "$VERIFY_BUCKET" --prefix "$VERIFY_PREFIX" \
-            --query 'Contents[].[LastModified, Key]' --output text \
-          | awk -v since="$VERIFY_SINCE" '$1 >= since { print $2 }' \
-          | while read -r key; do
-              if aws s3 cp --region "$VERIFY_REGION" --quiet "s3://$VERIFY_BUCKET/$key" - < /dev/null \
-                | gunzip -c | grep -qxF -e "$VERIFY_RECORD_LINE"; then
-                echo "$key"
-                break
-              fi
-            done \
-          | grep .
-      environment:
-        VERIFY_REGION: "{{ verify_corpus_region }}"
-        VERIFY_BUCKET: "{{ verify_corpus_bucket }}"
-        VERIFY_PREFIX: source={{ item.source }}/host={{ inventory_hostname }}/dt={{ item.dt }}/
-        VERIFY_SINCE: "{{ verify_session_since }}"
-        VERIFY_RECORD_LINE: "{{ item.line }}"
-      loop: "{{ verify_session_records.stdout | default('[]', true) | from_json }}"
-      loop_control:
-        label: "{{ item.source }}"
-      delegate_to: localhost
-      become: false
-      register: verify_session_objects
-      changed_when: false
-      retries: "{{ verify_corpus_delivery_retries }}"
-      delay: "{{ verify_corpus_delivery_delay }}"
-      until: verify_session_objects.rc == 0
-      ignore_errors: true
-
-    - name: Require clock skew below one second, a Honeypot without a credential that sends only to the Sensor, disk buffers on both hops and the Session
-        Evidence in the Corpus
-      vars:
-        verify_offset: "{{ verify_clock_offset.stdout | default('{}', true) | from_json }}"
-        verify_honeypot_sinks: "{{ (verify_vector_sinks.results[0].stdout | default('{}', true) | from_json).values() | list }}"
-        verify_sensor_sinks: "{{ (verify_vector_sinks.results[1].stdout | default('{}', true) | from_json).values() | list }}"
-        verify_found_sources: "{{ verify_session_objects.results | default([]) | selectattr('rc', 'equalto', 0) | map(attribute='item.source') | list }}"
+    - name: Require a Honeypot without a credential and Vector connections to the Sensor only
       ansible.builtin.assert:
         that:
-          - verify_clock_offset.rc == 0
-          - verify_offset.stratum | default(0) | int in range(1, 16)
-          - verify_offset.offset | default(99) | float | abs < verify_maximum_clock_skew_seconds
-          - verify_vector_sinks.results | map(attribute='rc') | list == [0, 0]
-          - verify_honeypot_sinks | length > 0
-          - verify_honeypot_sinks | rejectattr('type', 'equalto', 'vector') | list == []
-          - verify_honeypot_sinks | rejectattr('address', 'equalto', verify_collector_address) | list == []
-          - verify_honeypot_sinks | selectattr('auth') | list == []
-          - verify_honeypot_sinks | rejectattr('buffer', 'equalto', 'disk') | list == []
-          - verify_sensor_sinks | length > 0
-          - verify_sensor_sinks | rejectattr('buffer', 'equalto', 'disk') | list == []
           - verify_honeypot_credentials.stdout | trim == ''
           - verify_vector_peers.stdout_lines | reject('equalto', sensor_private_ip ~ ':' ~ collector_port) | list == []
-          - verify_found_sources | sort == ['cowrie', 'opencanary']
         fail_msg: >-
-          clock offset against the Sensor={{ verify_clock_offset.stdout | default('') }} {{ verify_clock_offset.stderr | default('') | trim }},
-          expected stratum 1 to 15 and below {{ verify_maximum_clock_skew_seconds }} s;
-          Honeypot Vector sinks={{ verify_vector_sinks.results[0].stdout | default('') }} {{ verify_vector_sinks.results[0].stderr | default('') | trim }},
-          expected only vector sinks to {{ verify_collector_address }} with a disk buffer and no auth;
-          Sensor Vector sinks={{ verify_vector_sinks.results[1].stdout | default('') }} {{ verify_vector_sinks.results[1].stderr | default('') | trim }};
           credential files on the Honeypot={{ verify_honeypot_credentials.stdout_lines }};
-          Vector peers={{ verify_vector_peers.stdout_lines }};
-          Session Evidence records on the Honeypot={{ verify_session_records.stdout | default('none', true) }};
-          found in the Corpus={{ verify_found_sources }}
+          Vector peers={{ verify_vector_peers.stdout_lines }}
 
 - name: Verify that the Sensor fails open with Suricata stopped in IPS mode
   hosts: sensors

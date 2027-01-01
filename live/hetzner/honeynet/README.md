@@ -157,7 +157,7 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 | `apply` | Applies `bootstrap`, generates the Sensor CA, then applies `corpus`, `sensor_writer`, `network`, `sensor`, `honeypots` and `hunt`, in that order. |
 | `destroy` | Destroys `hunt`, `honeypots`, `sensor`, `sensor_writer`, `network` and `bootstrap`, in that order, then deletes `pki/`. It never destroys `corpus`. |
 | `configure` | Writes the inventory from the Terraform outputs, then runs `site.yml`. |
-| `verify` | Runs `verify.yml` against the Sensor and the Honeypots, then the pytest checks of the path from the Sensor to the Corpus. |
+| `verify` | Runs `verify.yml` against the Sensor and the Honeypots, then the pytest checks of the path from the Honeypot through the Sensor to the Corpus. |
 | `apply-hunt` | Applies `hunt` alone. |
 | `configure-hunt` | Installs DuckDB and JupyterLab on the Hunt Host and creates the normalising views. |
 | `verify-hunt` | Runs the Hunt `verify.yml`. Run `verify` first. |
@@ -185,7 +185,7 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
    uv run --locked pytest -k <name>
    ```
 
-   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails.
+   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails. The tests that look for a record in the Corpus kill or restart Vector on the Sensor. They do not check the Vector batch timer.
 
    `bootstrap` creates the Hetzner SSH key and the Sensor public IPv4, and keeps its state locally. The `sensor_writer` root reads this address by name, so `bootstrap` comes before `sensor_writer`.
 

@@ -1,25 +1,31 @@
 import gzip
 import json
 import subprocess
-import sys
 import time
 import uuid
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
+import yaml
 from botocore.exceptions import ClientError
 from cryptography import x509
 
-ANSIBLE_DIR = Path(__file__).resolve().parent.parent
-COWRIE_TELNET_PROBE = ANSIBLE_DIR / "playbooks" / "files" / "cowrie_telnet_probe.py"
-EVE_CANARY_SCRIPT = Path(__file__).resolve().parent / "remote" / "eve_canary.py"
+REMOTE_SCRIPTS = Path(__file__).resolve().parent / "remote"
+EVE_CANARY_SCRIPT = REMOTE_SCRIPTS / "eve_canary.py"
+SNTP_OFFSET_SCRIPT = REMOTE_SCRIPTS / "sntp_offset.py"
+SESSION_EVIDENCE_SCRIPT = REMOTE_SCRIPTS / "session_evidence.py"
+VECTOR_CONFIG = "/etc/vector/vector.yaml"
+MAXIMUM_CLOCK_SKEW_SECONDS = 1
+SYNCHRONISED_STRATA = range(1, 16)
+SESSION_LOG_TIMEOUT_SECONDS = 60
+SESSION_LOG_POLL_SECONDS = 5
 EVE_LOG = "/var/log/suricata/eve.json"
 EVE_TIMEOUT_SECONDS = 60
 EVE_POLL_SECONDS = 5
 VECTOR_BUFFER_WAIT_SECONDS = 15
-CORPUS_TIMEOUT_SECONDS = 420
-CORPUS_POLL_SECONDS = 10
+CORPUS_TIMEOUT_SECONDS = 60
+CORPUS_POLL_SECONDS = 5
 
 
 def certificate_expiry(pem):
@@ -77,6 +83,23 @@ def read_canary_event(host, offset, workstation_ip, sid):
     return json.loads(result.stdout) if result.rc == 0 and result.stdout.strip() else None
 
 
+def read_session_record(honeypot, source, log_path, nonce):
+    result = honeypot.run(
+        "python3 -c %s %s %s %s", SESSION_EVIDENCE_SCRIPT.read_text(), source, log_path, nonce
+    )
+    return json.loads(result.stdout) if result.rc == 0 and result.stdout.strip() else None
+
+
+def vector_sinks(host):
+    sinks = yaml.safe_load(host.file(VECTOR_CONFIG).content_string).get("sinks")
+    assert sinks, f"{VECTOR_CONFIG} has no sinks"
+    return sinks
+
+
+def sinks_without_disk_buffer(sinks):
+    return [name for name, sink in sinks.items() if sink.get("buffer", {}).get("type") != "disk"]
+
+
 def find_corpus_object(s3, bucket, prefix, since, line, checked_keys):
     for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
         for entry in page.get("Contents", []):
@@ -88,6 +111,22 @@ def find_corpus_object(s3, bucket, prefix, since, line, checked_keys):
             if line in gzip.decompress(body).decode().splitlines():
                 return key
     return None
+
+
+def wait_for_corpus_object(flush_vector, s3, bucket, prefix, since, line):
+    __tracebackhide__ = True
+    checked_keys = set()
+
+    def flush_and_find():
+        flush_vector()
+        return find_corpus_object(s3, bucket, prefix, since, line, checked_keys)
+
+    return poll(
+        flush_and_find,
+        CORPUS_TIMEOUT_SECONDS,
+        CORPUS_POLL_SECONDS,
+        f"the record is not in the Corpus under {prefix} after {CORPUS_TIMEOUT_SECONDS} s: {line}",
+    )
 
 
 def test_sensor_certificate_stays_valid_for_minimum_days(host, ansible_vars):
@@ -156,32 +195,61 @@ def test_corpus_refuses_session_for_other_common_name(
     assert refused, f"session for {scratch_certificate.common_name}: rc={rc} {stderr}"
 
 
-@pytest.mark.timeout(900)
-def test_canary_reaches_corpus_after_vector_restart(
-    host, ansible_vars, operator_s3, workstation_ip, vector_cut_off
+@pytest.fixture
+def sntp_reply(honeypot, honeypot_vars):
+    sensor = honeypot_vars["sensor_private_ip"]
+    result = honeypot.run("python3 -c %s %s", SNTP_OFFSET_SCRIPT.read_text(), sensor)
+    if result.rc != 0:
+        pytest.fail(f"SNTP query from the Honeypot to {sensor}: {result.stderr.strip()}")
+    return json.loads(result.stdout)
+
+
+def test_sensor_serves_synchronised_time_to_honeypot(sntp_reply):
+    assert sntp_reply["stratum"] in SYNCHRONISED_STRATA, f"SNTP reply of the Sensor: {sntp_reply}"
+
+
+def test_honeypot_clock_matches_sensor(sntp_reply):
+    assert abs(sntp_reply["offset"]) < MAXIMUM_CLOCK_SKEW_SECONDS, (
+        f"the Honeypot clock is {sntp_reply['offset']:.3f} s from the Sensor clock"
+    )
+
+
+def test_honeypot_vector_sends_only_to_sensor(honeypot, honeypot_vars):
+    collector = f"http://{honeypot_vars['sensor_private_ip']}:{honeypot_vars['collector_port']}"
+    destinations = {
+        name: (sink.get("type"), sink.get("address"))
+        for name, sink in vector_sinks(honeypot).items()
+    }
+    assert set(destinations.values()) == {("vector", collector)}, (
+        f"Honeypot Vector sinks: {destinations}"
+    )
+
+
+def test_honeypot_vector_sinks_have_no_credential(honeypot):
+    with_auth = [name for name, sink in vector_sinks(honeypot).items() if "auth" in sink]
+    assert with_auth == [], f"Honeypot Vector sinks with auth: {with_auth}"
+
+
+def test_honeypot_vector_buffers_on_disk(honeypot):
+    without_disk = sinks_without_disk_buffer(vector_sinks(honeypot))
+    assert without_disk == [], f"Honeypot Vector sinks without a disk buffer: {without_disk}"
+
+
+def test_sensor_vector_buffers_on_disk(host):
+    without_disk = sinks_without_disk_buffer(vector_sinks(host))
+    assert without_disk == [], f"Sensor Vector sinks without a disk buffer: {without_disk}"
+
+
+@pytest.mark.timeout(400)
+def test_canary_reaches_corpus_after_vector_crash(
+    host, ansible_vars, operator_s3, workstation_ip, run_in_cowrie, flush_vector, vector_cut_off
 ):
     eve_offset = int(host.check_output("stat --format %%s %s", EVE_LOG))
     since = datetime.fromtimestamp(int(host.check_output("date +%s")), UTC)
     canary = ansible_vars["suricata_canary_rules"]["alert"]
     nonce = f"corpus-{uuid.uuid4().hex}"
 
-    subprocess.run(
-        [
-            sys.executable,
-            str(COWRIE_TELNET_PROBE),
-            "--host",
-            ansible_vars["ansible_host"],
-            "--username",
-            ansible_vars["verify_cowrie_username"],
-            "--password",
-            ansible_vars["verify_cowrie_password"],
-            "--command",
-            f"echo {canary['content']} {nonce}",
-        ],
-        capture_output=True,
-        timeout=120,
-        check=False,
-    )
+    run_in_cowrie(f"echo {canary['content']} {nonce}")
 
     event = poll(
         lambda: read_canary_event(host, eve_offset, workstation_ip, canary["sid"]),
@@ -192,24 +260,53 @@ def test_canary_reaches_corpus_after_vector_restart(
     )
 
     time.sleep(VECTOR_BUFFER_WAIT_SECONDS)
-    restart = host.run("systemctl restart vector.service")
-    if restart.rc != 0:
-        pytest.fail(f"systemctl restart vector.service: {restart.stderr.strip()}")
+    # A clean stop cannot end while the object store is unreachable: Vector kills its sinks
+    # after 60 s. SIGKILL gives the same result at once, and systemd starts Vector again.
+    kill = host.run("systemctl kill --kill-whom=main --signal=SIGKILL vector.service")
+    if kill.rc != 0:
+        pytest.fail(f"systemctl kill vector.service: {kill.stderr.strip()}")
     vector_cut_off.reconnect()
 
     prefix = f"source=suricata/host={event['host']}/dt={event['dt']}/"
-    checked_keys = set()
-    poll(
-        lambda: find_corpus_object(
-            operator_s3,
-            ansible_vars["corpus_bucket_name"],
-            prefix,
-            since,
-            event["line"],
-            checked_keys,
-        ),
-        CORPUS_TIMEOUT_SECONDS,
-        CORPUS_POLL_SECONDS,
-        f"the canary EVE event is not in the Corpus under {prefix} "
-        f"after {CORPUS_TIMEOUT_SECONDS} s",
+    wait_for_corpus_object(
+        flush_vector, operator_s3, ansible_vars["corpus_bucket_name"], prefix, since, event["line"]
+    )
+
+
+@pytest.mark.timeout(400)
+@pytest.mark.parametrize(
+    ("source", "directory_variable", "log_name"),
+    [
+        pytest.param("cowrie", "cowrie_dir", "var/log/cowrie/cowrie.json", id="cowrie"),
+        pytest.param("opencanary", "opencanary_dir", "var/opencanary.log", id="opencanary"),
+    ],
+)
+def test_session_evidence_reaches_corpus(
+    honeypot,
+    honeypot_vars,
+    ansible_vars,
+    operator_s3,
+    session_evidence_probes,
+    flush_vector,
+    source,
+    directory_variable,
+    log_name,
+):
+    log_path = f"{honeypot_vars[directory_variable]}/{log_name}"
+    nonce = session_evidence_probes.nonce
+    record = poll(
+        lambda: read_session_record(honeypot, source, log_path, nonce),
+        SESSION_LOG_TIMEOUT_SECONDS,
+        SESSION_LOG_POLL_SECONDS,
+        f"no record with {nonce} in {log_path} after {SESSION_LOG_TIMEOUT_SECONDS} s",
+    )
+
+    prefix = f"source={source}/host={honeypot_vars['inventory_hostname']}/dt={record['dt']}/"
+    wait_for_corpus_object(
+        flush_vector,
+        operator_s3,
+        ansible_vars["corpus_bucket_name"],
+        prefix,
+        session_evidence_probes.sent_after,
+        record["line"],
     )
