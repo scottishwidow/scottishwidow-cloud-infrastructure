@@ -333,3 +333,4 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - [ADR-0027](../../../docs/adr/0027-the-sensor-writer-is-disposable-and-the-corpus-root-stands-alone.md): the Sensor writer root
 - [ADR-0030](../../../docs/adr/0030-port-445-answers-with-an-opencanary-tcp-banner.md): the TCP banner on port 445
 - [ADR-0031](../../../docs/adr/0031-pytest-with-testinfra-checks-the-path-into-the-corpus.md): pytest checks the path into the Corpus
+- [ADR-0033](../../../docs/adr/0033-the-shape-of-a-check-decides-between-pytest-and-ansible.md): the shape of a check decides between pytest and Ansible
