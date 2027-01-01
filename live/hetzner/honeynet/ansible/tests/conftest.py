@@ -245,7 +245,7 @@ def run_in_cowrie(ansible_vars):
     return run
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture
 def session_evidence_probes(honeypot, ansible_vars, run_in_cowrie):
     epoch = int(honeypot.check_output("date +%s"))
     # The Hunt views find this traffic by corpus_views_verification_cowrie_input_pattern,
@@ -269,6 +269,18 @@ def session_evidence_probes(honeypot, ansible_vars, run_in_cowrie):
         check=False,
     )
     return SessionEvidenceProbes(nonce, datetime.fromtimestamp(epoch, UTC))
+
+
+@pytest.fixture(scope="module")
+def flush_vector(host):
+    # Vector sends its open batches when it stops. Without a stop, it sends a quiet stream
+    # only when the batch timer expires, 300 s after the first event.
+    def flush():
+        result = host.run("systemctl restart vector.service")
+        if result.rc != 0:
+            pytest.fail(f"systemctl restart vector.service: {result.stderr.strip()}")
+
+    return flush
 
 
 @pytest.fixture(scope="module")

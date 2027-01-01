@@ -24,8 +24,8 @@ EVE_LOG = "/var/log/suricata/eve.json"
 EVE_TIMEOUT_SECONDS = 60
 EVE_POLL_SECONDS = 5
 VECTOR_BUFFER_WAIT_SECONDS = 15
-CORPUS_TIMEOUT_SECONDS = 420
-CORPUS_POLL_SECONDS = 10
+CORPUS_TIMEOUT_SECONDS = 60
+CORPUS_POLL_SECONDS = 5
 
 
 def certificate_expiry(pem):
@@ -111,6 +111,22 @@ def find_corpus_object(s3, bucket, prefix, since, line, checked_keys):
             if line in gzip.decompress(body).decode().splitlines():
                 return key
     return None
+
+
+def wait_for_corpus_object(flush_vector, s3, bucket, prefix, since, line):
+    __tracebackhide__ = True
+    checked_keys = set()
+
+    def flush_and_find():
+        flush_vector()
+        return find_corpus_object(s3, bucket, prefix, since, line, checked_keys)
+
+    return poll(
+        flush_and_find,
+        CORPUS_TIMEOUT_SECONDS,
+        CORPUS_POLL_SECONDS,
+        f"the record is not in the Corpus under {prefix} after {CORPUS_TIMEOUT_SECONDS} s: {line}",
+    )
 
 
 def test_sensor_certificate_stays_valid_for_minimum_days(host, ansible_vars):
@@ -224,12 +240,9 @@ def test_sensor_vector_buffers_on_disk(host):
     assert without_disk == [], f"Sensor Vector sinks without a disk buffer: {without_disk}"
 
 
-# session_evidence_probes puts the Session Evidence in flight before this test waits for the
-# Corpus, so that test_session_evidence_reaches_corpus shares the wait for the Vector batch.
-@pytest.mark.usefixtures("session_evidence_probes")
-@pytest.mark.timeout(900)
-def test_canary_reaches_corpus_after_vector_restart(
-    host, ansible_vars, operator_s3, workstation_ip, run_in_cowrie, vector_cut_off
+@pytest.mark.timeout(400)
+def test_canary_reaches_corpus_after_vector_crash(
+    host, ansible_vars, operator_s3, workstation_ip, run_in_cowrie, flush_vector, vector_cut_off
 ):
     eve_offset = int(host.check_output("stat --format %%s %s", EVE_LOG))
     since = datetime.fromtimestamp(int(host.check_output("date +%s")), UTC)
@@ -247,30 +260,20 @@ def test_canary_reaches_corpus_after_vector_restart(
     )
 
     time.sleep(VECTOR_BUFFER_WAIT_SECONDS)
-    restart = host.run("systemctl restart vector.service")
-    if restart.rc != 0:
-        pytest.fail(f"systemctl restart vector.service: {restart.stderr.strip()}")
+    # A clean stop cannot end while the object store is unreachable: Vector kills its sinks
+    # after 60 s. SIGKILL gives the same result at once, and systemd starts Vector again.
+    kill = host.run("systemctl kill --kill-whom=main --signal=SIGKILL vector.service")
+    if kill.rc != 0:
+        pytest.fail(f"systemctl kill vector.service: {kill.stderr.strip()}")
     vector_cut_off.reconnect()
 
     prefix = f"source=suricata/host={event['host']}/dt={event['dt']}/"
-    checked_keys = set()
-    poll(
-        lambda: find_corpus_object(
-            operator_s3,
-            ansible_vars["corpus_bucket_name"],
-            prefix,
-            since,
-            event["line"],
-            checked_keys,
-        ),
-        CORPUS_TIMEOUT_SECONDS,
-        CORPUS_POLL_SECONDS,
-        f"the canary EVE event is not in the Corpus under {prefix} "
-        f"after {CORPUS_TIMEOUT_SECONDS} s",
+    wait_for_corpus_object(
+        flush_vector, operator_s3, ansible_vars["corpus_bucket_name"], prefix, since, event["line"]
     )
 
 
-@pytest.mark.timeout(900)
+@pytest.mark.timeout(400)
 @pytest.mark.parametrize(
     ("source", "directory_variable", "log_name"),
     [
@@ -284,6 +287,7 @@ def test_session_evidence_reaches_corpus(
     ansible_vars,
     operator_s3,
     session_evidence_probes,
+    flush_vector,
     source,
     directory_variable,
     log_name,
@@ -298,18 +302,11 @@ def test_session_evidence_reaches_corpus(
     )
 
     prefix = f"source={source}/host={honeypot_vars['inventory_hostname']}/dt={record['dt']}/"
-    checked_keys = set()
-    poll(
-        lambda: find_corpus_object(
-            operator_s3,
-            ansible_vars["corpus_bucket_name"],
-            prefix,
-            session_evidence_probes.sent_after,
-            record["line"],
-            checked_keys,
-        ),
-        CORPUS_TIMEOUT_SECONDS,
-        CORPUS_POLL_SECONDS,
-        f"the {source} record of {nonce} is not in the Corpus under {prefix} "
-        f"after {CORPUS_TIMEOUT_SECONDS} s",
+    wait_for_corpus_object(
+        flush_vector,
+        operator_s3,
+        ansible_vars["corpus_bucket_name"],
+        prefix,
+        session_evidence_probes.sent_after,
+        record["line"],
     )

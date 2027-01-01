@@ -28,7 +28,7 @@ Each rule links to the primary source that backs it. When a rule and a source di
 
 10. Give each test one check, and name it for the behaviour it proves, so that `pytest -k <name>` selects exactly that check. `-k` is a case-insensitive substring match on test, module and class names. [pytest: -k](https://docs.pytest.org/en/stable/example/markers.html#using-k-expr-to-select-tests-based-on-their-name)
 11. Make each test pass when it is the only test selected. pytest orders fixtures only by scope, dependencies and autouse, never by the order tests appear, so a test gets its preconditions from fixtures, not from an earlier test. [pytest: fixture instantiation order](https://docs.pytest.org/en/stable/reference/fixtures.html#fixture-instantiation-order)
-12. Use `session` or `module` scope only for read-only objects: boto3 clients, inventory data, the testinfra `host`. Use `function` scope for probe keys, unique IDs and other per-test data. pytest keeps one instance of a fixture for its whole scope. One exception: when several tests wait for the same slow delivery, put all their probes in one `module`-scoped fixture, and make the first slow test request it. The tests then share one wait, and each test still passes alone. Keep these tests in one module. [pytest: fixture scopes](https://docs.pytest.org/en/stable/how-to/fixtures.html#fixture-scopes)
+12. Use `session` or `module` scope only for read-only objects: boto3 clients, inventory data, the testinfra `host`. Use `function` scope for probe keys, unique IDs and other per-test data. pytest keeps one instance of a fixture for its whole scope. [pytest: fixture scopes](https://docs.pytest.org/en/stable/how-to/fixtures.html#fixture-scopes)
 
 ## Probes and cleanup
 

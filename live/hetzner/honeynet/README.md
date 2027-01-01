@@ -184,7 +184,7 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
    uv run --locked pytest -k <name>
    ```
 
-   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails. Vector sends a quiet stream to the Corpus about 5 minutes after its first event, so each check that waits for the Corpus takes that long when it runs alone. In a full run, those checks share one wait.
+   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails. The tests that look for a record in the Corpus kill or restart Vector on the Sensor. They do not check the Vector batch timer.
 
    `bootstrap` creates the Hetzner SSH key and the Sensor public IPv4, and keeps its state locally. The `sensor_writer` root reads this address by name, so `bootstrap` comes before `sensor_writer`.
 
