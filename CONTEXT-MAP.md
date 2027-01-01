@@ -65,3 +65,7 @@ A root that outlives a Teardown of its environment. No destroy workflow contains
 **Teardown**:
 The destruction of every root of one environment that is not a Durable root.
 *Avoid*: Decommission, cleanup
+
+**Breaking change**:
+A change that makes the operator of an existing environment do a manual step beyond a normal apply or playbook run. A moved root or a replaced operator command is a Breaking change. The first apply of a new root and the replacement of a disposable host are not.
+*Avoid*: Major change, incompatible change

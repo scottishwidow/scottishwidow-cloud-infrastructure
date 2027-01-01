@@ -39,6 +39,7 @@ Before adding, removing, or changing a dependency, read `SECURITY.md` and obey i
 - **Ask the user how to continue** when a pre-commit hook fails on files you did not touch.
 - **Get explicit user approval before a destructive git command**, for example `git reset --hard`, `git checkout -- .`, `git restore .`, `git clean`, `git stash drop`, or `git push --force`.
 - **Commit only project files**: code, tests, requested documentation, and schemas. Keep to-do lists, research notes, and scratch files out of commits.
+- **Use a Conventional Commits PR title.** The title becomes the commit on `main` and sets the next version. Put `!` before the colon for a [Breaking change](CONTEXT-MAP.md#shared-language), for example `feat(honeynet)!: ...`, and describe the operator step in a `BREAKING CHANGE:` footer of the commit message.
 - **Let pre-commit hooks run.** Fix the cause of a hook failure. Never use `--no-verify`.
 - **Check <https://www.githubstatus.com/>** before you retry or change anything after an unexplained git or GitHub failure.
 - **Fix review findings and incomplete work in the open PR.** Open a follow-up issue only for work deferred from a feature that is already merged.
