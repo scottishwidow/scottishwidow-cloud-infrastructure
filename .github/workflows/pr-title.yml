@@ -23,11 +23,13 @@ jobs:
           types: |
             fix
             feat
+            perf
+            refactor
+            revert
             docs
             ci
             test
             chore
-            release
           requireScope: false
           disallowScopes: |
             release
@@ -40,7 +42,7 @@ jobs:
           ignoreLabels: |
             bot
             ignore-semantic-pull-request
-          headerPattern: '^(\w*)(?:\(([\w$.\-*/ ]*)\))?: (.*)$'
+          headerPattern: '^(\w*)(?:\(([\w$.\-*/ ]*)\))?!?: (.*)$'
           headerPatternCorrespondence: type, scope, subject
           wip: false
           validateSingleCommit: false
