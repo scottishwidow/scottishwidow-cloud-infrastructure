@@ -1,0 +1,26 @@
+[Unit]
+Description=JupyterLab for Hunts
+After=network.target
+
+[Service]
+User={{ notebook_user }}
+Group={{ notebook_user }}
+WorkingDirectory={{ notebook_root_directory }}
+ExecStart={{ notebook_environment_directory }}/bin/jupyter lab \
+    --no-browser \
+    --ServerApp.ip=127.0.0.1 \
+    --ServerApp.port={{ notebook_port }} \
+    --ServerApp.port_retries=0 \
+    --ServerApp.root_dir={{ notebook_root_directory }} \
+    --LabApp.extension_manager=readonly
+Restart=on-failure
+# JupyterLab gets SIGTERM alone, so that it stops each kernel cleanly and the kernel removes its spill directory.
+KillMode=mixed
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=strict
+ReadWritePaths={{ notebook_state_directory }} {{ duckdb_spill_directory }}
+
+[Install]
+WantedBy=multi-user.target

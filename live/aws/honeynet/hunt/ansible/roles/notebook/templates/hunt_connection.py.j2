@@ -1,0 +1,18 @@
+def _open_hunt_connection():
+    import atexit
+    import shutil
+    import tempfile
+    from pathlib import Path
+
+    import duckdb
+
+    spill_directory = tempfile.mkdtemp(dir="{{ duckdb_spill_directory }}", prefix="{{ notebook_user }}.")
+    atexit.register(shutil.rmtree, spill_directory, ignore_errors=True)
+
+    connection = duckdb.connect("{{ duckdb_database_path }}", read_only=True)
+    connection.execute(Path("{{ duckdb_session_path }}").read_text())
+    connection.execute(f"SET temp_directory = '{spill_directory}'")
+    return connection
+
+
+con = _open_hunt_connection()

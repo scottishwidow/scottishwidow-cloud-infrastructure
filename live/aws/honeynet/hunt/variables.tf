@@ -51,7 +51,7 @@ variable "hunt_host_name" {
 variable "hunt_host_instance_type" {
   description = "EC2 instance type of the Hunt Host. It must be arm64, to match the AMI in data.tf."
   type        = string
-  default     = "t4g.medium"
+  default     = "t4g.large"
 }
 
 variable "hunt_host_volume_size_gb" {

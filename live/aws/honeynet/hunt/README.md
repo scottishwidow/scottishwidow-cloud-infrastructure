@@ -37,14 +37,15 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 
 | Playbook | Does |
 | --- | --- |
-| `site.yml` | Runs the `duckdb` and `corpus_views` roles |
-| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the verification run gives no T1497.001 row, that `honeypot_sessions` counts one fetch command, one download and one sinkholed download in that session, that `fetch_command_count` gives the expected count for sample inputs, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, and that a 13-month scan completes. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
+| `site.yml` | Runs the `duckdb`, `corpus_views` and `notebook` roles |
+| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the verification run gives no T1497.001 row, that `honeypot_sessions` counts one fetch command, one download and one sinkholed download in that session, that `fetch_command_count` gives the expected count for sample inputs, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, that a 13-month scan completes, that JupyterLab listens on `127.0.0.1` only and refuses a request without the token, that the JupyterLab user cannot write the hunt database or the session file, and that a new notebook kernel reads `flow_sessions`. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
 | `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../hetzner/honeynet/README.md#address-registry-refresh). |
 
 | Role | Does |
 | --- | --- |
 | `duckdb` | Installs the DuckDB CLI and the `httpfs` and `aws` extensions with pinned checksums, writes the session file with one secret for the Corpus and one for the Address Registry, and installs the `hunt` command |
 | `corpus_views` | Creates the normalising views and the `address_owner` and `fetch_command_count` macros in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
+| `notebook` | Installs uv with a pinned checksum, the Python environment from [`uv.lock`](./ansible/roles/notebook/files/uv.lock), the JupyterLab service `hunt-notebook` and the IPython startup file that opens `con`. It fails when the `duckdb` version in `uv.lock` is not `duckdb_version`. |
 
 The database holds views only. Every query reads the Corpus over S3, so a rewritten view runs again over all stored records with no reprocessing.
 
@@ -71,7 +72,7 @@ The `apply` workflow applies this root last. To provision the Hunt Host alone, r
 
 ```sh
 atmos workflow apply-hunt -f honeynet      # applies this root
-atmos workflow configure-hunt -f honeynet  # installs DuckDB and creates the views
+atmos workflow configure-hunt -f honeynet  # installs DuckDB and JupyterLab, creates the views
 atmos workflow verify-hunt -f honeynet     # runs verify.yml
 ```
 
@@ -87,7 +88,9 @@ aws ssm start-session --target "$(atmos terraform output aws/honeynet/hunt -s ho
 hunt
 ```
 
-`hunt` opens the database read-only, loads the Corpus secret from the instance profile and sets a spill directory for the session. DuckDB has a memory limit of 2 GB.
+`hunt` opens the database read-only, loads the Corpus secret from the instance profile and sets a spill directory for the session.
+
+Each `hunt` session and each notebook kernel has a memory limit of 4 GB, `duckdb_memory_limit` in [`roles/duckdb/defaults/main.yml`](./ansible/roles/duckdb/defaults/main.yml). The limit fits the 8 GB of a `t4g.large`, the default of `hunt_host_instance_type` in [`variables.tf`](./variables.tf). Two large queries at the same time can use all the memory of the Hunt Host.
 
 Filter on `dt` so that a query reads only the partitions it needs. To compare counts across periods, divide by the collection time in `corpus_coverage`.
 
@@ -96,6 +99,28 @@ The Honeynet `verify` workflow writes its own traffic into the Corpus, and the C
 The Sinkhole returns one fixed body to every HTTP and HTTPS request, so all the downloads that it answered have one `shasum`. To group downloads by payload, add `WHERE NOT sinkholed`. The Sinkhole answers ports 80 and 443 only, so a loader that uses a different port gives a `cowrie.session.file_download.failed` record.
 
 The owner columns come from the pinned Registry Release, not from the event date. An IPv6 address gives NULL. `country_code` is where the range is located, not where the AS is registered. To add the owner to another view, join `address_registry` on `address_owner(<address>) >= ip_from` with an `ASOF LEFT JOIN`.
+
+### Notebook
+
+JupyterLab runs on the Hunt Host. To open it, run this command from the repository root and go to the URL that it prints:
+
+```sh
+atmos workflow hunt-notebook -f honeynet
+```
+
+The workflow reads the JupyterLab token over SSM, then forwards a local port to JupyterLab until Ctrl+C. The local port is 8888. To use a different one, set `HUNT_NOTEBOOK_LOCAL_PORT`. JupyterLab makes a new token each time it starts.
+
+Each new kernel has an open DuckDB connection, `con`, with the same database and session settings as `hunt`. No setup cell is necessary:
+
+```python
+con.sql("SELECT * FROM flow_sessions WHERE dt = current_date LIMIT 20").df()
+```
+
+To get rows with a `TIMESTAMPTZ` column, use `.df()`. `.fetchall()` fails on that type because the environment does not have `pytz`.
+
+After `configure-hunt` changes the views or the session settings, restart the kernel to use them.
+
+Notebooks stay in `/var/lib/hunt-notebook/notebooks` on the Hunt Host. They are lost when the Hunt Host is destroyed. To keep a notebook, download it from JupyterLab first.
 
 ### Fetch attempts
 
@@ -142,6 +167,7 @@ The Corpus does not change. The `destroy` workflow also destroys this root first
 - The only transport to the Hunt Host is SSM. There is no SSH key and no inbound port.
 - `corpus_bucket_prefix` and `address_registry_bucket_prefix` must match the same variables in the `corpus` root.
 - `hunt_host_instance_type` must be arm64, to match the AMI.
+- The `duckdb` version in the `notebook` role's [`pyproject.toml`](./ansible/roles/notebook/files/pyproject.toml) and `uv.lock` must be `duckdb_version` in the `duckdb` role. Change them together.
 - `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` must match `suricata_hunt_sid_min` and `suricata_hunt_sid_max` in the Honeynet [`group_vars/all.yml`](../../../hetzner/honeynet/ansible/playbooks/group_vars/all.yml).
 - The `sinkholed` column compares `shasum` with the SHA-256 of `sinkhole_response_body` in the Honeynet [`vars/sinkhole.yml`](../../../hetzner/honeynet/ansible/vars/sinkhole.yml). After a change to that file, run `configure` and then `configure-hunt`.
 - The `tags` must not match the management VPC data source in the Nextcloud root.
