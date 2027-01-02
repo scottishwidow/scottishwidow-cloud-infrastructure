@@ -1,0 +1,20 @@
+---
+cowrie_tty_export_script_path: /usr/local/lib/cowrie-tty-export/cowrie_tty_export.py
+
+# A hard link works on one mount only, so this directory and the TTY log directory must be
+# below cowrie_dir, the one writable mount of the service. The Cowrie container mounts var
+# and cannot reach this directory.
+cowrie_tty_export_tty_directory: "{{ cowrie_dir }}/var/lib/cowrie/tty"
+cowrie_tty_export_json_log_path: "{{ cowrie_dir }}/var/log/cowrie/cowrie.json"
+cowrie_tty_export_directory: "{{ cowrie_dir }}/tty-export"
+cowrie_tty_export_outbox_directory: "{{ cowrie_tty_export_directory }}/outbox"
+
+# A log that Cowrie did not close is complete after this time without a write. It must be
+# longer than the Cowrie idle timeouts.
+cowrie_tty_export_stale_seconds: 3600
+
+# The export stops while the outbox is at one of these limits. The links keep the data.
+# Vector holds each file in the outbox open, so the number of files must stay below its limit
+# of 1024 open files.
+cowrie_tty_export_outbox_max_files: 500
+cowrie_tty_export_outbox_max_bytes: 268435456

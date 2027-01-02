@@ -217,6 +217,106 @@ SELECT
 FROM cowrie_records
 ) AS event;
 
+{% include 'utf8_text.sql.j2' %}
+
+-- One row for each frame of a Cowrie TTY log, in time order. `channel`, `tty_type` and `seq`
+-- put frames with the same time in order. `tty_type` is `i` for a shell and `e` for an exec
+-- command. `direction` is 1 for input, 2 for output, 3 for an exec command and 0 for the open
+-- and the close of the log. Only an output frame has `data`, and `output` is its text. The
+-- Honeypot leaves the client data out, so the other frames have a `length` only (ADR-0020).
+--
+-- The records have no address. `src_ip` and `verification` come from the Cowrie records of
+-- the same host and session in every dt, because a session can cross midnight UTC.
+--
+-- A delivered record can repeat, so the view keeps one record for each part of a frame.
+-- DuckDB fails on a path with no object. The path source=cowrie* always has the Cowrie
+-- objects, and the filter on source removes them before the read.
+CREATE VIEW cowrie_tty_frames AS
+WITH parts AS (
+    SELECT
+        host,
+        dt,
+        json->>'$.session' AS session,
+        TRY_CAST(json->>'$.channel' AS INTEGER) AS channel,
+        json->>'$.type' AS tty_type,
+        TRY_CAST(json->>'$.seq' AS BIGINT) AS seq,
+        TRY_CAST(json->>'$.timestamp' AS TIMESTAMPTZ) AS event_time,
+        TRY_CAST(json->>'$.direction' AS INTEGER) AS direction,
+        TRY_CAST(json->>'$.length' AS BIGINT) AS length,
+        coalesce(TRY_CAST(json->>'$.part' AS INTEGER), 0) AS part,
+        any_value(json->>'$.data') AS data,
+        any_value(filename) AS object_key
+    FROM {{ corpus_read('cowrie*') }}
+    WHERE source = 'cowrie_tty'
+    GROUP BY ALL
+),
+frames AS (
+    SELECT
+        * EXCLUDE (part, data, object_key),
+        string_agg(data, '' ORDER BY part) AS base64_data,
+        any_value(object_key) AS object_key
+    FROM parts
+    GROUP BY ALL
+),
+sessions AS (
+    SELECT
+        host,
+        session,
+        any_value(src_ip) AS src_ip,
+        bool_or(verification) AS verification
+    FROM cowrie_events
+    WHERE session IS NOT NULL
+    GROUP BY host, session
+)
+SELECT
+    frame.event_time,
+    frame.session,
+    session.src_ip,
+    frame.channel,
+    frame.tty_type,
+    frame.seq,
+    frame.direction,
+    frame.length,
+    TRY(from_base64(frame.base64_data)) AS data,
+    utf8_text(hex(TRY(from_base64(frame.base64_data)))) AS output,
+    frame.host,
+    frame.dt,
+    frame.object_key,
+    coalesce(session.verification, false) AS verification
+FROM frames AS frame
+LEFT JOIN sessions AS session
+    ON session.host = frame.host
+    AND session.session = frame.session
+ORDER BY frame.event_time, frame.host, frame.session, frame.channel, frame.tty_type, frame.seq;
+
+-- One row for each host and Cowrie session with server output. `output` is the text of all
+-- its TTY logs, one log after the other in the order of their start. The bytes are joined
+-- before the conversion to text, because a UTF-8 character can be in two frames.
+--
+-- `dt` is the date of the first output. The row holds the output of every dt, so a filter on
+-- dt does not prune the partitions.
+CREATE VIEW cowrie_session_output AS
+SELECT
+    host,
+    session AS session_id,
+    any_value(src_ip) AS src_ip,
+    min(event_time) AS output_start,
+    max(event_time) AS output_end,
+    count(DISTINCT (channel, tty_type)) AS tty_logs,
+    CAST(sum(octet_length(data)) AS BIGINT) AS output_bytes,
+    utf8_text(string_agg(hex(data), '' ORDER BY log_start, channel, tty_type, seq)) AS output,
+    min(dt) AS dt,
+    bool_or(verification) AS verification
+FROM (
+    SELECT
+        *,
+        min(event_time) OVER (PARTITION BY host, session, channel, tty_type) AS log_start
+    FROM cowrie_tty_frames
+    WHERE session IS NOT NULL
+)
+WHERE direction = 2
+GROUP BY host, session;
+
 -- The patterns that session_techniques matches against the input of each Cowrie command.
 -- The technique names come from the ATT&CK release {{ corpus_views_attack_version }}.
 CREATE VIEW session_technique_patterns (pattern, technique_id, technique_name) AS
@@ -592,6 +692,17 @@ SELECT
     max(event_time) AS last_event_time,
     count(*) AS record_count
 FROM cowrie_events
+GROUP BY host, dt
+UNION ALL
+SELECT
+    'cowrie_tty' AS source,
+    host,
+    dt,
+    min(TRY_CAST(json->>'$.timestamp' AS TIMESTAMPTZ)) AS first_event_time,
+    max(TRY_CAST(json->>'$.timestamp' AS TIMESTAMPTZ)) AS last_event_time,
+    count(*) AS record_count
+FROM {{ corpus_read('cowrie*') }}
+WHERE source = 'cowrie_tty'
 GROUP BY host, dt
 UNION ALL
 SELECT

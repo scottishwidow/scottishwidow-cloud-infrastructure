@@ -6,6 +6,14 @@ sources:
     include: {{ vector_cowrie_logs | to_json }}
     read_from: beginning
 
+  # The exporter writes one complete file for each TTY log. Vector removes the file this long
+  # after it read the last line.
+  cowrie_tty_log:
+    type: file
+    include: {{ vector_cowrie_tty_logs | to_json }}
+    read_from: beginning
+    remove_after_secs: {{ vector_cowrie_tty_remove_after_seconds }}
+
   opencanary_log:
     type: file
     include: {{ vector_opencanary_logs | to_json }}
@@ -20,6 +28,21 @@ transforms:
       - cowrie_log
     source: |
       .source = "cowrie"
+      .host = {{ inventory_hostname | to_json }}
+      record, err = parse_json(.message)
+      if err == null {
+        event_time, err = parse_timestamp(record.timestamp, format: "%+")
+        if err == null {
+          .timestamp = event_time
+        }
+      }
+
+  cowrie_tty_record:
+    type: remap
+    inputs:
+      - cowrie_tty_log
+    source: |
+      .source = "cowrie_tty"
       .host = {{ inventory_hostname | to_json }}
       record, err = parse_json(.message)
       if err == null {
@@ -49,6 +72,7 @@ sinks:
     type: vector
     inputs:
       - cowrie_record
+      - cowrie_tty_record
       - opencanary_record
     address: http://{{ sensor_private_ip }}:{{ collector_port }}
     acknowledgements:

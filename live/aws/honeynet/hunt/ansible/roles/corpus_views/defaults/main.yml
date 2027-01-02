@@ -9,6 +9,8 @@ corpus_views_names:
   - suricata_flows
   - cowrie_records
   - cowrie_events
+  - cowrie_tty_frames
+  - cowrie_session_output
   - opencanary_records
   - opencanary_events
   - honeypot_sessions
@@ -49,7 +51,7 @@ corpus_views_honeypot_1_host_number: >-
 
 # The Honeynet verification run writes its own traffic into the Corpus. These values
 # must match the Honeynet pytest checks, verify.yml and group_vars/all.yml.
-corpus_views_verification_cowrie_input_pattern: "echo session-evidence-[0-9]+|.*HONEYNET-CANARY-.*"
+corpus_views_verification_cowrie_input_pattern: "echo session-evidence-[0-9]+(; date)?|.*HONEYNET-CANARY-.*"
 corpus_views_verification_cowrie_password: Tr0ub4dor-not-listed
 corpus_views_verification_window_minutes: 30
 corpus_views_verification_outbound_addresses:

@@ -1,0 +1,14 @@
+-- utf8_text(hex_bytes) gives the UTF-8 text of hexadecimal bytes. Each byte that is not part
+-- of a valid UTF-8 sequence becomes U+FFFD, because decode() fails on the complete value. The
+-- last alternative matches any byte, so a match never starts in the middle of a byte.
+CREATE MACRO utf8_text(hex_bytes) AS
+    array_to_string(
+        list_transform(
+            regexp_extract_all(
+                hex_bytes,
+                '(?:[0-7].|(?:C[2-9A-F]|D.)[89AB].|E0[AB].[89AB].|E[1-9ABCEF](?:[89AB].){2}|ED[89].[89AB].|F0[9AB].(?:[89AB].){2}|F[1-3](?:[89AB].){3}|F48.(?:[89AB].){2})+|..'
+            ),
+            lambda run: CASE WHEN length(run) = 2 AND run >= '80' THEN chr(65533) ELSE decode(unhex(run)) END
+        ),
+        ''
+    );
