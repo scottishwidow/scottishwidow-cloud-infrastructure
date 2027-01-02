@@ -46,6 +46,8 @@
     # These values must match suricata_canary_rules.alert in the Honeynet group_vars/all.yml.
     verify_canary_alert_sid: 1000001
     verify_canary_alert_content: HONEYNET-CANARY-ALERT-4b1e9c
+    # The Honeynet verification run also downloads files that it does not run.
+    verify_download_run_pattern: "; sh verify-[0-9a-f]+[.]sh$"
     verify_download: "{{ verify_sinkhole_download.stdout | default('[{}]', true) | from_json | first }}"
     verify_download_technique: "{{ verify_download_techniques.stdout | default('[{}]', true) | from_json | first }}"
     verify_download_counts: "{{ verify_download_session.stdout | default('[{}]', true) | from_json | first }}"
@@ -58,6 +60,7 @@
     verify_flow_delivery_retries: 60
     verify_flow_delivery_delay: 10
     verify_retention_scan_timeout_seconds: 3600
+    verify_notebook_query_timeout_seconds: 300
     verify_secret: "{{ verify_corpus_secret.stdout | default('[{}]', true) | from_json | first }}"
     verify_registry_address: 1.1.1.1
     verify_registry_asn: 13335
@@ -446,7 +449,7 @@
           cowrie_session_output gives the server output of Cowrie session {{ verify_probe.session }} and
           marks it as verification traffic.
 
-    - name: Find the latest Cowrie download of the Honeynet verification run
+    - name: Find the latest Cowrie download of the Honeynet verification run in a session that runs the file
       ansible.builtin.command:
         argv:
           - "{{ duckdb_hunt_command_path }}"
@@ -459,6 +462,13 @@
             WHERE dt >= current_date - {{ verify_probe_lookback_days }}
               AND event_id = 'cowrie.session.file_download'
               AND verification
+              AND (host, session) IN (
+                  SELECT (host, session)
+                  FROM cowrie_events
+                  WHERE dt >= current_date - {{ verify_probe_lookback_days }}
+                    AND event_id = 'cowrie.command.input'
+                    AND regexp_matches(input, '{{ verify_download_run_pattern }}')
+              )
             ORDER BY event_time DESC
             LIMIT 1;
       register: verify_sinkhole_download
@@ -870,6 +880,7 @@
             SELECT
                 count(DISTINCT (source, host, dt)) AS partitions,
                 count(*) AS records,
+                count(*) FILTER (WHERE record IS NULL) AS unreadable_records,
                 min(dt) AS first_dt,
                 max(dt) AS last_dt
             FROM corpus_records
@@ -895,6 +906,7 @@
         success_msg: >-
           The aggregation read {{ verify_retention.records }} records from {{ verify_retention.partitions }}
           partitions, dt={{ verify_retention.first_dt }} to dt={{ verify_retention.last_dt }}.
+          {{ verify_retention.unreadable_records }} records are not valid JSON.
 
     - name: Find the sockets that listen on the JupyterLab port
       ansible.builtin.command:
@@ -956,11 +968,29 @@
           - env
           - HOME={{ notebook_state_directory }}
           - "{{ notebook_environment_directory }}/bin/jupyter"
-          - run
+          - nbconvert
+          - --execute
+          - --ExecutePreprocessor.timeout={{ verify_notebook_query_timeout_seconds }}
+          - --to
+          - markdown
+          - --stdin
+          - --stdout
         chdir: "{{ notebook_root_directory }}"
-        stdin: |
-          flows = con.execute("SELECT count(*) FROM flow_sessions WHERE dt = DATE '{{ verify_probe.dt }}'").fetchone()[0]
-          print(f"flow_sessions={flows}")
+        stdin: "{{ verify_notebook | to_json }}"
+      vars:
+        verify_notebook:
+          nbformat: 4
+          nbformat_minor: 5
+          metadata: {}
+          cells:
+            - id: flow-sessions
+              cell_type: code
+              metadata: {}
+              execution_count: null
+              outputs: []
+              source: |
+                flows = con.execute("SELECT count(*) FROM flow_sessions WHERE dt = DATE '{{ verify_probe.dt }}'").fetchone()[0]
+                print(f"flow_sessions={flows}")
       become: true
       register: verify_notebook_query
       changed_when: false
