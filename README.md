@@ -2,15 +2,35 @@
 
 ## Environments
 
-Each environment has one Atmos stack. The stack documentation tells how to provision, configure, verify and destroy the environment.
+The documentation of each environment tells how to provision, configure, verify and destroy it.
 
 | Environment | Path | Stack | Documentation |
 | --- | --- | --- | --- |
-| Organization | `live/aws/organization` | `aws-organization` | [Organization](./live/aws/organization/README.md) |
-| Management | `live/aws/management` | `aws-management` | [Management](./live/aws/management/README.md) |
+| Organization | `live/aws/management/organization`, `live/aws/management/identity-center` | `aws-management` | [Organization](./live/aws/management/organization/README.md) |
+| Nextcloud | `live/aws/management/network`, `live/aws/management/nextcloud` | `aws-management` | [Management account](./live/aws/management/README.md) |
 | Honeynet | `live/hetzner/honeynet`, `live/aws/honeynet` | `honeynet` | [Honeynet](./live/hetzner/honeynet/README.md) |
 
+The `bootstrap` and `dns` roots in `live/aws/management/` serve the whole Management account. See [Management account](./live/aws/management/README.md#terraform-roots).
+
 For the terms and the relations between the environments, see [CONTEXT-MAP.md](./CONTEXT-MAP.md).
+
+## Root modules
+
+Each new root obeys these rules. For the reasons, see [ADR-0037](./docs/adr/0037-one-root-is-one-deployment-in-one-provider-scope.md). For the term Provider scope, see [Shared language](./CONTEXT-MAP.md#shared-language).
+
+| Subject | Rule |
+| --- | --- |
+| Root module | One root is one deployment: one state, one lifecycle, and resources in one Provider scope. A root can read from another scope. Shared code is in `modules/`. |
+| Path | `live/<provider>/<scope>/<workload>/<root>`. A root that serves the whole scope has no workload level. There is no region level while there is one region. |
+| Stack | One Atmos stack for each Provider scope, with the name `<provider>-<scope>`. |
+| Workflow | One workflow file for each workload, with the name of the workload. Each step sets its stack. |
+| State | One state bucket for each AWS account, in that account. Hetzner state goes in the bucket of the Workloads account. The key is the root path without `live/`, plus `/terraform.tfstate`. |
+
+These roots do not obey all the rules:
+
+- `live/aws/management/network` and `live/aws/management/nextcloud` have no workload level, and their state keys do not follow the path.
+- The Honeynet roots are in the `honeynet` stack, which spans two Provider scopes. The AWS paths have no scope level. The state is in the Management account or local.
+- `live/hetzner/bootstrap` has resources in the Management account.
 
 ## Prerequisites
 
@@ -28,8 +48,8 @@ The Terraform roots keep their state in S3 buckets in `eu-central-1`:
 
 | Roots | State bucket |
 | --- | --- |
-| `live/aws/organization`, `live/aws/organization/identity-center` | `tf-state-scottishwidow-management`, keys under `organization/` |
-| `live/aws/management/*` | `tf-state-scottishwidow-management`, keys under `mgmt/` |
+| `bootstrap`, `organization`, `identity-center` and `dns` in `live/aws/management/` | `tf-state-scottishwidow-management`, keys under `aws/management/` |
+| `network` and `nextcloud` in `live/aws/management/` | `tf-state-scottishwidow-management`, keys under `mgmt/` |
 | `live/hetzner/honeynet/*`, `live/aws/honeynet/*` | `tf-state-scottishwidow-hetzner`, keys under `honeynet/` |
 
 The Hetzner `bootstrap` roots keep their state locally.
@@ -89,13 +109,13 @@ terraform apply
 
 ## Atmos
 
-Atmos orchestrates each root through a stack, in `atmos.yaml` and `stacks/`. Atmos workflows in `stacks/workflows/` own the apply and destroy order of an environment. Each workflow file has the name of its stack and sets that stack. Run Atmos from the repository root, where `atmos.yaml` is:
+Atmos orchestrates each root through a stack, in `atmos.yaml` and `stacks/`. Atmos workflows in `stacks/workflows/` own the apply and destroy order of a workload. Each workflow file has the name of its workload, and each step sets its stack. Run Atmos from the repository root, where `atmos.yaml` is:
 
 ```sh
-atmos workflow <workflow> -f <stack>
+atmos workflow <workflow> -f <workload>
 ```
 
-The documentation of each stack lists its workflows. Obey these rules for all stacks:
+The documentation of each environment lists its workflows. Obey these rules for all stacks:
 
 - Each workflow stops before Terraform runs if `AWS_PROFILE` or the Hetzner token of the environment is not set.
 - `apply` and `destroy` ask for confirmation at each root.

@@ -19,10 +19,11 @@ Documentation states facts about the system as it is. A sentence is a fact when 
 
 | Fact | Home |
 | --- | --- |
-| Prerequisites, and the rules for all stacks | `README.md` at the repository root |
+| Prerequisites, the root module rules, and the rules for all stacks | `README.md` at the repository root |
 | The contexts and the relations between contexts | `CONTEXT-MAP.md` |
 | The terms of one context, with their `_Avoid_` lists | `CONTEXT.md` of that context |
 | The roots of one environment, with stack component and state key. Workflows, provisioning, teardown, operation, environment rules. | `README.md` of the environment |
+| The roots that serve a whole Provider scope, with stack component and state key | `README.md` of the scope directory |
 | The resources, inputs, outputs and procedures of one Terraform root | `README.md` of the root |
 | The playbooks of one Ansible directory, and how to run them | `README.md` of the Ansible directory |
 | What one role does, its requirements and variables | `README.md` of the role |

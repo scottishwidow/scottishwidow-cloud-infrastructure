@@ -4,7 +4,7 @@ Date: 2026-12-19
 
 ## Status
 
-Accepted
+Accepted. [ADR-0037](./0037-one-root-is-one-deployment-in-one-provider-scope.md) replaces the state bucket decision.
 
 ## Context
 

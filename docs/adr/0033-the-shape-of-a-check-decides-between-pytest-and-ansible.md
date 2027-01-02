@@ -8,7 +8,7 @@ Accepted
 
 ## Context
 
-[ADR-0031](./0031-pytest-with-testinfra-checks-the-path-into-the-corpus.md)
+[ADR-0038](./0038-pytest-with-testinfra-checks-the-path-into-the-corpus.md)
 gives pytest the end-to-end checks into the Corpus. All other checks stay in
 Ansible until they next need a change, and the Hunt `verify.yml` stays in
 Ansible.

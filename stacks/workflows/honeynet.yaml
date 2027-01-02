@@ -1,7 +1,6 @@
 workflows:
   apply:
     description: Apply bootstrap, the Sensor CA, corpus, sensor_writer, network, sensor, honeypots and hunt, in that order.
-    stack: honeynet
     working_directory: .
     steps:
       - &require_env
@@ -12,6 +11,7 @@ workflows:
           : "${HONEYNET_HCLOUD_TOKEN:?HONEYNET_HCLOUD_TOKEN is not set}"
       - name: apply-bootstrap
         command: terraform apply hetzner/honeynet/bootstrap
+        stack: honeynet
       - name: sensor-ca
         type: shell
         working_directory: live/hetzner/honeynet
@@ -32,36 +32,47 @@ workflows:
           mv pki/ca.crt.tmp pki/ca.crt
       - name: apply-corpus
         command: terraform apply aws/honeynet/corpus
+        stack: honeynet
       - name: apply-sensor-writer
         command: terraform apply aws/honeynet/sensor_writer
+        stack: honeynet
       - name: apply-network
         command: terraform apply hetzner/honeynet/network
+        stack: honeynet
       - name: apply-sensor
         command: terraform apply hetzner/honeynet/sensor
+        stack: honeynet
       - name: apply-honeypots
         command: terraform apply hetzner/honeynet/honeypots
+        stack: honeynet
       - &apply_hunt
         name: apply-hunt
         command: terraform apply aws/honeynet/hunt
+        stack: honeynet
 
   destroy:
     description: Destroy hunt, honeypots, sensor, sensor_writer, network and bootstrap, then delete pki/. It never destroys corpus.
-    stack: honeynet
     working_directory: .
     steps:
       - *require_env
       - name: destroy-hunt
         command: terraform destroy aws/honeynet/hunt -- -refresh=false
+        stack: honeynet
       - name: destroy-honeypots
         command: terraform destroy hetzner/honeynet/honeypots -- -refresh=false
+        stack: honeynet
       - name: destroy-sensor
         command: terraform destroy hetzner/honeynet/sensor -- -refresh=false
+        stack: honeynet
       - name: destroy-sensor-writer
         command: terraform destroy aws/honeynet/sensor_writer -- -refresh=false
+        stack: honeynet
       - name: destroy-network
         command: terraform destroy hetzner/honeynet/network -- -refresh=false
+        stack: honeynet
       - name: destroy-bootstrap
         command: terraform destroy hetzner/honeynet/bootstrap -- -refresh=false
+        stack: honeynet
       - name: remove-pki
         type: shell
         working_directory: live/hetzner/honeynet
@@ -69,16 +80,18 @@ workflows:
 
   configure:
     description: Write the Ansible inventory from the Terraform outputs, then run site.yml.
-    stack: honeynet
     working_directory: .
     steps:
       - *require_env
       - name: init-sensor
         command: terraform init hetzner/honeynet/sensor
+        stack: honeynet
       - name: init-honeypots
         command: terraform init hetzner/honeynet/honeypots
+        stack: honeynet
       - name: init-sensor-writer
         command: terraform init aws/honeynet/sensor_writer
+        stack: honeynet
       - name: inventory
         type: shell
         working_directory: live/hetzner/honeynet/ansible
@@ -101,7 +114,6 @@ workflows:
       Run verify.yml against the Sensor and the Honeypots, then the pytest checks of each
       Honeypot Address, of Containment, of the isolation between Honeypots and of the path
       from each Honeypot to the Corpus.
-    stack: honeynet
     working_directory: .
     steps:
       - *require_env
@@ -116,7 +128,6 @@ workflows:
 
   apply-hunt:
     description: Apply the hunt root alone.
-    stack: honeynet
     working_directory: .
     steps:
       - &require_aws_profile
@@ -127,13 +138,13 @@ workflows:
 
   configure-hunt:
     description: Install DuckDB and JupyterLab on the Hunt Host and create the normalising views.
-    stack: honeynet
     working_directory: .
     steps:
       - *require_aws_profile
       - &init_hunt
         name: init-hunt
         command: terraform init aws/honeynet/hunt
+        stack: honeynet
       - name: site
         type: shell
         working_directory: live/aws/honeynet/hunt/ansible
@@ -148,7 +159,6 @@ workflows:
 
   verify-hunt:
     description: Run the pytest checks of the normalising views, then the Hunt verify.yml. Run the verify workflow first.
-    stack: honeynet
     working_directory: .
     steps:
       - *require_aws_profile
@@ -173,7 +183,6 @@ workflows:
     description: >-
       Print the JupyterLab URL of the Hunt Host and forward a local port to it until Ctrl+C.
       Set HUNT_NOTEBOOK_LOCAL_PORT to use a local port other than 8888.
-    stack: honeynet
     working_directory: .
     steps:
       - *require_aws_profile
@@ -208,7 +217,6 @@ workflows:
       Build one Registry Release from DB-IP Lite and upload it to the Address Registry.
       Set ADDRESS_REGISTRY_MONTH to YYYY-MM. For a month that is not pinned, also set
       ADDRESS_REGISTRY_ASN_SHA1 and ADDRESS_REGISTRY_COUNTRY_SHA1 from the DB-IP download pages.
-    stack: honeynet
     working_directory: .
     steps:
       - name: require-env
@@ -218,6 +226,7 @@ workflows:
           : "${ADDRESS_REGISTRY_MONTH:?ADDRESS_REGISTRY_MONTH is not set. Set it to the Registry Release month, YYYY-MM.}"
       - name: init-corpus
         command: terraform init aws/honeynet/corpus
+        stack: honeynet
       - name: refresh
         type: shell
         working_directory: live/aws/honeynet/hunt/ansible
@@ -230,9 +239,9 @@ workflows:
 
   destroy-corpus:
     description: Destroy the corpus root alone. Empty the Corpus bucket and the Address Registry bucket first.
-    stack: honeynet
     working_directory: .
     steps:
       - *require_aws_profile
       - name: destroy-corpus
         command: terraform destroy aws/honeynet/corpus -- -refresh=false
+        stack: honeynet

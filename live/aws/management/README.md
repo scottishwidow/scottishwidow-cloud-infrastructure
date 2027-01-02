@@ -1,17 +1,26 @@
-# Management
+# Management account
 
-The Management environment is the `management` AWS environment. It hosts the Nextcloud instance, an arm64 EC2 instance that runs Nextcloud AIO. The instance type is `next_cloud_instance_type` in `nextcloud/variables.tf`. Ansible configures it over SSM only. For the terms, see [CONTEXT.md](./CONTEXT.md).
+`live/aws/management/` holds the roots in the Management account. Some roots serve the whole account. The other roots belong to the Nextcloud environment, which hosts the Nextcloud instance, an arm64 EC2 instance that runs Nextcloud AIO. The instance type is `next_cloud_instance_type` in `nextcloud/variables.tf`. Ansible configures it over SSM only. For the terms, see [CONTEXT.md](./CONTEXT.md) and [Shared language](../../../CONTEXT-MAP.md#shared-language).
 
 ## Terraform roots
 
-Each root keeps its state in `tf-state-scottishwidow-management`.
+Each root keeps its state in `tf-state-scottishwidow-management`. All roots except `bootstrap` are in the `aws-management` stack.
+
+These roots serve the whole account:
 
 | Root | Stack component | State key | Owns |
 | --- | --- | --- | --- |
-| `bootstrap/` | None | `mgmt/bootstrap/terraform.tfstate` | The state bucket and its access-log bucket |
+| `bootstrap/` | None | `aws/management/bootstrap/terraform.tfstate` | The state bucket and its access-log bucket |
+| [`organization/`](./organization/README.md) | `aws/management/organization` | `aws/management/organization/terraform.tfstate` | The organization and its Member accounts |
+| [`identity-center/`](./identity-center/README.md) | `aws/management/identity-center` | `aws/management/identity-center/terraform.tfstate` | The IAM Identity Center permission sets and account assignments |
+| `dns/` | `aws/management/dns` | `aws/management/dns/terraform.tfstate` | The public hosted zone, its records, and the IAM user for Certbot on the home Nextcloud |
+
+These roots belong to Nextcloud:
+
+| Root | Stack component | State key | Owns |
+| --- | --- | --- | --- |
 | `network/` | `aws/management/network` | `mgmt/network/terraform.tfstate` | The VPC, subnets, routes and internet gateway |
 | `nextcloud/` | `aws/management/nextcloud` | `mgmt/nextcloud/terraform.tfstate` | The Nextcloud instance, its Elastic IP and security group, the backup policy and the scratch bucket |
-| `dns/` | `aws/management/dns` | `mgmt/dns/terraform.tfstate` | The public hosted zone, its records, and the IAM user for Certbot on the home Nextcloud |
 
 `bootstrap` has no stack entry. Run it with plain Terraform, as in [Bootstrap a new state bucket](../../../README.md#bootstrap-a-new-state-bucket).
 
@@ -21,7 +30,7 @@ Each root keeps its state in `tf-state-scottishwidow-management`.
 
 ## Workflows
 
-The workflows are in `stacks/workflows/aws-management.yaml`. They need `AWS_PROFILE`.
+The workflows are in `stacks/workflows/nextcloud.yaml`. They need `AWS_PROFILE`. No workflow runs `organization` or `identity-center`.
 
 | Workflow | Does |
 | --- | --- |
@@ -39,13 +48,13 @@ Do the [prerequisites](../../../README.md#prerequisites) first. Run the commands
 3. Provision:
 
    ```sh
-   atmos workflow apply -f aws-management
+   atmos workflow apply -f nextcloud
    ```
 
 4. Configure:
 
    ```sh
-   atmos workflow configure -f aws-management
+   atmos workflow configure -f nextcloud
    ```
 
 5. Verify the mastercontainer through an SSM port-forward. See [Verify the AIO mastercontainer](./nextcloud/ansible/README.md#verify-the-aio-mastercontainer).
@@ -58,7 +67,7 @@ atmos terraform plan aws/management/nextcloud -s aws-management
 
 ## Teardown
 
-There is no Teardown procedure. The `dns` root must not be destroyed. See [Rules](#rules).
+There is no Teardown procedure for Nextcloud. The `dns` root must not be destroyed. See [Rules](#rules).
 
 ## Operation
 
@@ -79,3 +88,4 @@ There is no Teardown procedure. The `dns` root must not be destroyed. See [Rules
 - [ADR-0001](../../../docs/adr/0001-ansible-over-ssm.md): Ansible over SSM
 - [ADR-0002](../../../docs/adr/0002-self-host-nextcloud-on-t4g-small.md): Nextcloud AIO on a `t4g.small`
 - [ADR-0003](../../../docs/adr/0003-ebs-snapshot-backups-via-dlm.md): EBS snapshot backups through DLM
+- [ADR-0037](../../../docs/adr/0037-one-root-is-one-deployment-in-one-provider-scope.md): One root is one deployment in one Provider scope
