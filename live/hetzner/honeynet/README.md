@@ -163,7 +163,7 @@ Each root except `bootstrap` keeps its state in `tf-state-scottishwidow-hetzner`
 
 ## Workflows
 
-The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt`, `hunt-notebook`, `refresh-address-registry` and `destroy-corpus` also need `HONEYNET_HCLOUD_TOKEN`.
+The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE` and `AWS_MANAGEMENT_ACCOUNT_ID`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt`, `hunt-notebook`, `refresh-address-registry` and `destroy-corpus` also need `HONEYNET_HCLOUD_TOKEN`.
 
 | Workflow | Does |
 | --- | --- |

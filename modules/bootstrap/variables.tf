@@ -4,6 +4,11 @@ variable "region" {
   default     = "eu-central-1"
 }
 
+variable "aws_account_id" {
+  description = "ID of the AWS account that holds the buckets. The provider refuses every other account."
+  type        = string
+}
+
 variable "project_name" {
   type        = string
   description = "Project name"
