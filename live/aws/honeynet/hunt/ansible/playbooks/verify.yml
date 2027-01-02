@@ -50,6 +50,8 @@
     verify_download_technique: "{{ verify_download_techniques.stdout | default('[{}]', true) | from_json | first }}"
     verify_download_counts: "{{ verify_download_session.stdout | default('[{}]', true) | from_json | first }}"
     verify_fetch_samples: "{{ verify_fetch_sample_counts.stdout | default('[]', true) | from_json }}"
+    verify_produced_samples: "{{ verify_produced_sample_marks.stdout | default('[]', true) | from_json }}"
+    verify_produced_counts: "{{ verify_produced_session.stdout | default('[{}]', true) | from_json | first }}"
     verify_system_checks: "{{ verify_system_checks_matches.stdout | default('[]', true) | from_json }}"
     verify_system_checks_rows: "{{ verify_system_checks_verification.stdout | default('[{}]', true) | from_json | first }}"
     # Suricata logs a flow only after the flow times out, and Vector then batches it.
@@ -668,6 +670,85 @@
           stderr={{ verify_fetch_sample_counts.stderr | default('') }}
         success_msg: >-
           fetch_command_count gives the expected count for all {{ verify_fetch_samples | length }} sample inputs.
+
+    - name: Mark the sample inputs that the Honeynet produced
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT sample.input, sample.expected, honeynet_produced_input(sample.input) AS marked
+            FROM (VALUES
+                ('{{ sinkhole_response_body | replace("'", "''") }}', true),
+                (E'tftp: TFTP: Transfer timed out\n', true),
+                (E'tftp: Transfer timed out\n', true),
+                (E'tftp: files.example.com: Name or service not known\n', true),
+                ('uname -a', false),
+                ('tftp -g -r a 192.0.2.1', false),
+                ('echo tftp: Transfer timed out', false)
+            ) AS sample (input, expected);
+      register: verify_produced_sample_marks
+      changed_when: false
+      failed_when: false
+
+    - name: Require the expected mark for each sample input
+      ansible.builtin.assert:
+        that:
+          - verify_produced_sample_marks.rc == 0
+          - verify_produced_samples | length == 7
+          - verify_produced_samples | map(attribute='marked') | list == verify_produced_samples | map(attribute='expected') | list
+        fail_msg: >-
+          honeynet_produced_input does not give the expected mark for each sample input: {{ verify_produced_samples }}.
+          rc={{ verify_produced_sample_marks.rc | default('none') }} stdout={{ verify_produced_sample_marks.stdout | default('') }}
+          stderr={{ verify_produced_sample_marks.stderr | default('') }}
+        success_msg: >-
+          honeynet_produced_input gives the expected mark for all {{ verify_produced_samples | length }} sample inputs.
+
+    - name: Read the input counts of the verification download session
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                count(*) AS inputs,
+                count(*) FILTER (WHERE honeynet_produced) AS produced,
+                (
+                    SELECT any_value(input_events)
+                    FROM honeypot_sessions
+                    WHERE dt = DATE '{{ verify_download.dt }}'
+                      AND host = '{{ verify_download.host | replace("'", "''") }}'
+                      AND session_id = '{{ verify_download.session | replace("'", "''") }}'
+                ) AS input_events
+            FROM cowrie_events
+            WHERE dt = DATE '{{ verify_download.dt }}'
+              AND host = '{{ verify_download.host | replace("'", "''") }}'
+              AND session = '{{ verify_download.session | replace("'", "''") }}'
+              AND event_id = 'cowrie.command.input';
+      register: verify_produced_session
+      changed_when: false
+      failed_when: false
+
+    - name: Require input_events to skip the Sinkhole body that the verification download session ran
+      ansible.builtin.assert:
+        that:
+          - verify_produced_session.rc == 0
+          - verify_produced_counts.produced | default(0) | int == 1
+          - verify_produced_counts.input_events | default(0, true) | int > 0
+          - verify_produced_counts.input_events | default(0, true) | int == verify_produced_counts.inputs | default(0) | int - 1
+        fail_msg: >-
+          Cowrie session {{ verify_download.session }} on {{ verify_download.host }}, dt={{ verify_download.dt }},
+          does not have one input that cowrie_events marks as honeynet_produced and input_events does not count.
+          Result: {{ verify_produced_counts }}. The Honeynet verify workflow must run the downloaded file.
+          rc={{ verify_produced_session.rc | default('none') }} stdout={{ verify_produced_session.stdout | default('') }}
+          stderr={{ verify_produced_session.stderr | default('') }}
+        success_msg: >-
+          input_events counts {{ verify_produced_counts.input_events }} of the {{ verify_produced_counts.inputs }} inputs
+          in Cowrie session {{ verify_download.session }} and skips the Sinkhole body.
 
     - name: Count the closed Cowrie sessions that have a duration
       ansible.builtin.command:
