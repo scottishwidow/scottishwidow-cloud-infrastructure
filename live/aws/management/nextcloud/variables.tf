@@ -36,6 +36,17 @@ variable "next_cloud_instance_type" {
   default     = "t4g.small"
 }
 
+variable "next_cloud_image_id" {
+  description = "ID of the arm64 AMI that the Nextcloud instance starts from, for a restore. Null selects the Canonical image in data.tf. A change does not replace a live instance: that needs -replace."
+  type        = string
+  default     = null
+
+  validation {
+    condition     = var.next_cloud_image_id == null || can(regex("^ami-[0-9a-f]+$", var.next_cloud_image_id))
+    error_message = "The image ID must be an AMI ID, such as ami-0123456789abcdef0, or null."
+  }
+}
+
 variable "domain" {
   description = "Public domain for the Nextcloud instance. The A record in the dns root points it at the Elastic IP. It is the name AIO requests a Let's Encrypt cert for. Set in secret.auto.tfvars."
   type        = string

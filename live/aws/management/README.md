@@ -74,11 +74,93 @@ There is no Teardown procedure for Nextcloud. The `dns` root must not be destroy
 - To run a playbook without the `configure` workflow, see [Run a playbook by hand](./nextcloud/ansible/README.md#run-a-playbook-by-hand).
 - To open the AIO admin interface, see [Verify the AIO mastercontainer](./nextcloud/ansible/README.md#verify-the-aio-mastercontainer).
 
+### Restore from a snapshot
+
+A restore replaces the Nextcloud instance with a new one that starts from an image of a snapshot. The Elastic IP stays, so the DNS records do not change.
+
+The replacement deletes the root volume of the live instance. Data that is newer than the snapshot is lost. To keep that data, make a snapshot of the live root volume first.
+
+Do these steps from the repository root:
+
+1. List the snapshots of the backup policy, and select one:
+
+   ```sh
+   aws ec2 describe-snapshots --owner-ids self \
+     --filters Name=tag:Name,Values=nextcloud-backup Name=status,Values=completed \
+     --query 'sort_by(Snapshots,&StartTime)[].[SnapshotId,StartTime]' --output table
+   ```
+
+2. Make an arm64 image from the snapshot, and wait until it is available:
+
+   ```sh
+   SNAPSHOT_ID=<snapshot-id>
+   IMAGE_ID="$(aws ec2 register-image \
+     --name "nextcloud-restore-$SNAPSHOT_ID" \
+     --architecture arm64 \
+     --virtualization-type hvm \
+     --boot-mode uefi \
+     --ena-support \
+     --root-device-name /dev/sda1 \
+     --block-device-mappings "DeviceName=/dev/sda1,Ebs={SnapshotId=$SNAPSHOT_ID,VolumeType=gp3}" \
+     --query ImageId --output text)"
+   aws ec2 wait image-available --image-ids "$IMAGE_ID"
+   echo "$IMAGE_ID"
+   ```
+
+3. Set the image ID in `stacks/aws-management.yaml`:
+
+   ```yaml
+   aws/management/nextcloud:
+     vars:
+       next_cloud_image_id: <image-id>
+   ```
+
+4. Replace the instance. The `-replace` option is necessary, because the instance ignores image changes. Without it, the plan shows no change to the instance. Make sure that the plan replaces only the instance and changes the Elastic IP in place:
+
+   ```sh
+   atmos terraform apply aws/management/nextcloud -s aws-management -- \
+     '-replace=module.next_cloud.aws_instance.ignore_ami[0]'
+   ```
+
+5. Wait until the user data script is complete. It runs again on the restored disk. It updates the packages and Docker, and does not change the Docker volumes that hold the Nextcloud data.
+
+   ```sh
+   INSTANCE_ID="$(aws ec2 describe-instances \
+     --filters Name=tag:Name,Values=nextcloud Name=instance-state-name,Values=running \
+     --query 'Reservations[].Instances[].InstanceId' --output text)"
+   aws ssm start-session --target "$INSTANCE_ID" \
+     --document-name AWS-StartNonInteractiveCommand \
+     --parameters '{"command":["cloud-init status --wait"]}'
+   ```
+
+6. Configure the instance:
+
+   ```sh
+   atmos workflow configure -f nextcloud
+   ```
+
+7. Check the restore:
+   - The image of the instance is the image from step 2:
+
+     ```sh
+     aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+       --query 'Reservations[].Instances[].ImageId' --output text
+     ```
+
+   - All containers run in the AIO admin interface. See [Verify the AIO mastercontainer](./nextcloud/ansible/README.md#verify-the-aio-mastercontainer).
+   - On the public domain, the certificate is valid, and you can log in, download a file and upload a file.
+
+8. Remove `next_cloud_image_id` from the stack. This does not replace the instance. Then deregister the image, because AWS cannot delete a snapshot that an image uses:
+
+   ```sh
+   aws ec2 deregister-image --image-id "$IMAGE_ID"
+   ```
+
 ## Rules
 
 - The only transport to the instance is SSM. There is no SSH key and no inbound port 22.
-- A change to `user_data` replaces the instance. The Elastic IP stays.
-- The backup policy takes nightly EBS snapshots of the instance. The snapshot is the restore path. The `pg_dumpall` escape-hatch dump is not.
+- A change to `user_data` replaces the instance and deletes its root volume, which holds all Nextcloud data. The Elastic IP stays. The new instance starts from the image in `next_cloud_image_id`, or from the Canonical image when it has no value.
+- The backup policy takes nightly EBS snapshots of the instance. The snapshot is the restore path. The `pg_dumpall` escape-hatch dump is not. See [Restore from a snapshot](#restore-from-a-snapshot).
 - The domain registration in Route 53 Registrar holds the name servers of the hosted zone. Do not destroy the `dns` root.
 - Certbot on the home Nextcloud owns the `_acme-challenge` TXT record. Do not declare it in `dns`.
 - The key `mgmt/terraform.tfstate` holds no managed resources. No root uses it. Do not initialize a root on it. Keep the key and its object versions for recovery.
