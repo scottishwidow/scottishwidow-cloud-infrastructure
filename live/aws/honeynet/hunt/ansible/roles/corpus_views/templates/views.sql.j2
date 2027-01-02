@@ -11,7 +11,8 @@
 --   * `src_ip`, `src_port`, `dest_ip`, `dest_port` name the connection ends for
 --     every source. `dest_*` follows Suricata, also where the source says `dst`.
 --   * Ports are INTEGER. Addresses are VARCHAR.
---   * `record` is the verbatim source record, as JSON.
+--   * `record` is the verbatim source record, as JSON. It is NULL for a line that is not
+--     valid JSON, for example a record that a Sensor replacement cut.
 --   * `host` and `dt` are the Corpus partition values. Filter on `dt` so that a
 --     query reads only the partitions it needs.
 --   * `object_key` is the Corpus object that holds the record.
@@ -21,6 +22,7 @@
 read_ndjson_objects(
         's3://{{ corpus_bucket_name }}/source={{ source }}/*/*/*',
         compression = 'gzip',
+        ignore_errors = true,
         filename = true,
         hive_partitioning = true,
         hive_types_autocast = false,
