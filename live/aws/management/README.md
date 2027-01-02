@@ -122,7 +122,7 @@ Do these steps from the repository root:
      '-replace=module.next_cloud.aws_instance.ignore_ami[0]'
    ```
 
-5. Wait until the user data script is complete. It runs again on the restored disk. It updates the packages and Docker, and does not change the Docker volumes that hold the Nextcloud data.
+5. Wait until the user data script is complete. It runs again on the restored disk. It updates the packages and Docker, and does not change the Docker volumes that hold the Nextcloud data. If the session stops with `TargetNotConnected`, the SSM agent is not ready yet. Wait, then run the last command again.
 
    ```sh
    INSTANCE_ID="$(aws ec2 describe-instances \
