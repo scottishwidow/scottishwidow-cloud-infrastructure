@@ -39,6 +39,13 @@ app-layer:
     dnp3:
       enabled: no
     # In IPS mode, Suricata sees the Sinkhole flows after the DNAT.
+    dns:
+{% for protocol in ['udp', 'tcp'] %}
+      {{ protocol }}:
+        enabled: yes
+        detection-ports:
+          dp: 53, {{ (sinkhole_redirects | selectattr('protocol', 'equalto', protocol) | selectattr('port', 'equalto', 53) | first).sinkhole_port }}
+{% endfor %}
     tftp:
       enabled: yes
       detection-ports:

@@ -151,6 +151,37 @@ def fetched_file():
 
 
 @pytest.fixture
+def requested_hostname(ansible_vars):
+    return f"verify-{uuid.uuid4().hex}.{ansible_vars['verify_dns_query_name']}"
+
+
+@pytest.fixture
+def wait_for_sinkhole_event(host, honeypot_vars, eve_offset):
+    script = (REMOTE_SCRIPTS / "eve_sinkhole_requests.py").read_text()
+
+    def wait(event_type, request_name):
+        def is_recorded():
+            result = host.run(
+                "python3 -c %s %s %s %s %s",
+                script,
+                EVE_LOG,
+                str(eve_offset),
+                honeypot_vars["ansible_host"],
+                request_name,
+            )
+            return result.rc == 0 and event_type in json.loads(result.stdout)
+
+        poll(
+            is_recorded,
+            LOG_TIMEOUT_SECONDS,
+            POLL_SECONDS,
+            f"no {event_type} event for {request_name} from this Honeypot in {EVE_LOG}",
+        )
+
+    return wait
+
+
+@pytest.fixture
 def sinkhole_ftp_replies(honeypot, ansible_vars):
     script = (REMOTE_SCRIPTS / "ftp_replies.py").read_text()
 
@@ -289,31 +320,41 @@ def test_cowrie_download_comes_from_sinkhole(
     )
 
 
-@pytest.mark.parametrize(("client", "event_type"), [("tftp", "tftp"), ("ftpget", "ftp")])
+@pytest.mark.parametrize(
+    ("client", "event_type"), [("wget", "http"), ("tftp", "tftp"), ("ftpget", "ftp")]
+)
 def test_suricata_records_file_request_to_sinkhole(
-    host, honeypot_vars, run_in_cowrie, eve_offset, fetched_file, client, event_type
+    honeypot_vars, run_in_cowrie, wait_for_sinkhole_event, fetched_file, client, event_type
 ):
     command, _ = COWRIE_FETCHES[client]
     run_in_cowrie(command.format(host=honeypot_vars["verify_internet_host"], file=fetched_file))
-    script = (REMOTE_SCRIPTS / "eve_file_requests.py").read_text()
+    wait_for_sinkhole_event(event_type, fetched_file)
 
-    def is_recorded():
-        result = host.run(
-            "python3 -c %s %s %s %s %s",
-            script,
-            EVE_LOG,
-            str(eve_offset),
-            honeypot_vars["ansible_host"],
-            fetched_file,
-        )
-        return result.rc == 0 and event_type in json.loads(result.stdout)
 
-    poll(
-        is_recorded,
-        LOG_TIMEOUT_SECONDS,
-        POLL_SECONDS,
-        f"no {event_type} event for {fetched_file} from this Honeypot in {EVE_LOG}",
+def test_suricata_records_tls_request_to_sinkhole(honeypot, ansible_vars, wait_for_sinkhole_event):
+    result = honeypot.run(
+        "curl --silent --show-error --insecure --max-time 20 --output /dev/null --write-out %s %s",
+        "%{local_port}",
+        f"https://{ansible_vars['verify_internet_host']}/",
     )
+    assert result.rc == 0, result.stderr
+    wait_for_sinkhole_event("tls", result.stdout)
+
+
+@pytest.mark.parametrize(
+    "transport", [pytest.param("+notcp", id="udp"), pytest.param("+tcp", id="tcp")]
+)
+def test_suricata_records_dns_request_to_sinkhole(
+    honeypot, ansible_vars, wait_for_sinkhole_event, requested_hostname, transport
+):
+    result = honeypot.run(
+        "dig +tries=1 +time=5 %s %s %s A",
+        transport,
+        f"@{ansible_vars['verify_dns_query_server']}",
+        requested_hostname,
+    )
+    assert result.rc == 0, result.stdout
+    wait_for_sinkhole_event("dns", requested_hostname)
 
 
 def test_sinkhole_refuses_ftp_upload_and_active_mode(sinkhole_ftp_replies, fetched_file):

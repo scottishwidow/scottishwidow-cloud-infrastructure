@@ -22,6 +22,7 @@ flowchart LR
                     dnat["prerouting DNAT<br/>each Honeypot Address to its Honeypot<br/>Honeypot 80/443/53/69/21 and FTP data<br/>out to Sinkhole"]
                     fwd["forward chain<br/>1. Containment drop<br/>2. queue 0 bypass<br/>3. established accept"]
                     inp["input chain<br/>queue 0 bypass for Sinkhole flows<br/>proxy, collector, NTP and Sinkhole ports<br/>from Honeynet only"]
+                    outp["output chain<br/>queue 0 bypass for Sinkhole replies"]
                 end
                 suricata["Suricata<br/>IDS: af-packet / IPS: NFQUEUE 0<br/>ET Open + local rules"]
                 evebox["EveBox<br/>127.0.0.1:5636"]
@@ -66,6 +67,7 @@ flowchart LR
     fwd -->|"21→2121, 80→8080,<br/>445, 1433, 3306"| canary
     fwd -. "NFQUEUE 0 / af-packet" .-> suricata
     inp -. "NFQUEUE 0 / af-packet" .-> suricata
+    outp -. "NFQUEUE 0 / af-packet" .-> suricata
     suricata -->|"eve.json"| evebox
     suricata -->|"EVE, PCAP"| logvol
     evebox -->|"database"| logvol
@@ -79,6 +81,7 @@ flowchart LR
     inp --> nginx
     inp --> coredns
     inp --> transfer
+    sink -->|"replies"| outp
     dockerd -->|"apt, image pulls"| squid
     squid --> upstream
     fwd -->|"any other new<br/>outbound: DROP"| blocked(["Dropped<br/>Containment"])
@@ -128,7 +131,7 @@ Every packet between the internet and a Honeypot goes through the Sensor. The Ho
 | Honeypot time | timesyncd to chrony on Sensor `udp 123` | The Honeypot ignores time servers from DHCP. |
 | Hunt | Operator SSM session to the Hunt Host. DuckDB reads the Corpus over HTTPS. | Read only. The Hunt Host accepts no inbound connections. |
 
-Suricata sees all forwarded and Sinkhole flows. In IPS mode, `bypass` makes the Sensor fail open when Suricata does not read the queue. Containment does not depend on Suricata.
+Suricata sees both directions of all forwarded and Sinkhole flows. In IPS mode, the forward chain queues the forwarded flows, the input chain queues the requests to the Sinkhole, and the output chain queues the Sinkhole replies. `bypass` makes the Sensor fail open when Suricata does not read the queue. Containment does not depend on Suricata.
 
 ## Ports
 

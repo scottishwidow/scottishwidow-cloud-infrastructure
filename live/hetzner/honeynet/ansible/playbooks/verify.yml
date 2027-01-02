@@ -150,23 +150,7 @@
   vars_files:
     - ../vars/sinkhole.yml
 
-  vars:
-    verify_eve_log: /var/log/suricata/eve.json
-
   tasks:
-    - name: Read the EVE log size and the Sensor time before the Sinkhole requests
-      ansible.builtin.shell:
-        cmd: stat --format %s {{ verify_eve_log }} && date +%s
-      delegate_to: sensor
-      become: true
-      register: verify_sinkhole_eve_start
-      changed_when: false
-      check_mode: false
-
-    - name: Keep the path of the Sinkhole requests
-      ansible.builtin.set_fact:
-        verify_sinkhole_path: /verify-sinkhole/{{ inventory_hostname }}/{{ verify_sinkhole_eve_start.stdout_lines[1] }}
-
     - name: Request a file over HTTP and HTTPS from the internet
       ansible.builtin.command:
         argv:
@@ -176,46 +160,13 @@
           - --insecure
           - --max-time
           - "20"
-          - "{{ item }}://{{ verify_internet_host }}{{ verify_sinkhole_path }}"
+          - "{{ item }}://{{ verify_internet_host }}/verify-sinkhole/{{ inventory_hostname }}"
       loop:
         - http
         - https
       register: verify_sinkhole_requests
       changed_when: false
       failed_when: false
-
-    - name: Read the EVE http events of the Sinkhole request
-      ansible.builtin.command:
-        argv:
-          - python3
-          - -c
-          - |
-            import json, sys
-            log_path, offset, path = sys.argv[1], int(sys.argv[2]), sys.argv[3]
-            events = []
-            with open(log_path, "rb") as log:
-                log.seek(0, 2)
-                log.seek(offset if log.tell() >= offset else 0)
-                for line in log:
-                    try:
-                        event = json.loads(line)
-                    except ValueError:
-                        continue
-                    if event.get("event_type") == "http" and event.get("http", {}).get("url") == path:
-                        events.append({"src_ip": event.get("src_ip"), "hostname": event["http"].get("hostname")})
-            print(json.dumps(events))
-          - "{{ verify_eve_log }}"
-          - "{{ verify_sinkhole_eve_start.stdout_lines[0] }}"
-          - "{{ verify_sinkhole_path }}"
-      delegate_to: sensor
-      become: true
-      register: verify_sinkhole_eve
-      changed_when: false
-      check_mode: false
-      retries: 12
-      delay: 5
-      until: verify_sinkhole_eve.stdout | default('[]', true) | from_json | length > 0
-      ignore_errors: true
 
     - name: Query a public resolver for a hostname over UDP and TCP
       ansible.builtin.command:
@@ -241,19 +192,15 @@
       changed_when: false
       failed_when: false
 
-    - name: Require the Sinkhole marker over HTTP and HTTPS, its EVE http event and the Sinkhole DNS answers
+    - name: Require the Sinkhole marker over HTTP and HTTPS and the Sinkhole DNS answers
       vars:
         verify_dns_a_answer: >-
           ^{{ verify_dns_query_name | regex_escape }}\.\s+\d+\s+IN\s+A\s+{{ sinkhole_dns_answer | regex_escape }}$
         verify_dns_a_results: "{{ verify_sinkhole_dns.results | selectattr('item.type', 'equalto', 'A') | list }}"
         verify_dns_aaaa_results: "{{ verify_sinkhole_dns.results | selectattr('item.type', 'equalto', 'AAAA') | list }}"
-        verify_sinkhole_http_events: "{{ verify_sinkhole_eve.stdout | default('[]', true) | from_json }}"
       ansible.builtin.assert:
         that:
           - verify_sinkhole_requests.results | map(attribute='stdout', default='') | reject('search', sinkhole_marker) | list == []
-          - >-
-            verify_sinkhole_http_events | selectattr('src_ip', 'equalto', ansible_host)
-            | selectattr('hostname', 'equalto', verify_internet_host) | list | length > 0
           - verify_sinkhole_dns.results | map(attribute='rc') | reject('equalto', 0) | list == []
           - "verify_sinkhole_dns.results | map(attribute='stdout') | reject('search', 'status: NOERROR') | list == []"
           - verify_dns_a_results | map(attribute='stdout') | reject('search', verify_dns_a_answer, multiline=true) | list == []
@@ -261,7 +208,6 @@
         fail_msg: >-
           Sinkhole HTTP and HTTPS={{ verify_sinkhole_requests.results | map(attribute='stdout', default='') | list }}
           {{ verify_sinkhole_requests.results | map(attribute='stderr', default='') | list }};
-          EVE http events of {{ verify_sinkhole_path }}={{ verify_sinkhole_http_events }};
           Sinkhole DNS={{ verify_sinkhole_dns.results | map(attribute='stdout', default='') | list }}
           {{ verify_sinkhole_dns.results | map(attribute='stderr', default='') | list }}
 

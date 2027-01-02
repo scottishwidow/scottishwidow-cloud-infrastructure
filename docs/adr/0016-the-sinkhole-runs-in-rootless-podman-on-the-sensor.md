@@ -108,3 +108,17 @@ TFTP (`udp/69`) and passive FTP (`tcp/21`) also go to the Sinkhole.
   clients that use the address in the reply. Each data connection gets the
   response body at once, without a link to a control connection, so an idle
   client cannot hold the port.
+
+## Amendment, 2027-01-02: Suricata sees the Sinkhole replies in IPS mode
+
+The Sinkhole runs on the Sensor, so its replies leave through the `output`
+chain. The `input` queue rule gives Suricata only the requests. A TCP flow with
+one direction gets no `http`, `tls` or `ftp` event.
+
+- **The `output` chain queues the Sinkhole replies**:
+  `ip daddr $honeynet ct status dnat queue num 0 bypass`. The Sinkhole still
+  answers when nothing reads the queue (ADR-0014).
+- **The Sinkhole DNS port is a DNS detection port of Suricata**, for UDP and
+  TCP. In IPS mode, Suricata sees the flow after the DNAT, on that port. Port 53
+  stays a detection port, because IDS mode sees the flow before the DNAT.
+- A change to the `output` rules also replaces the Sensor.
