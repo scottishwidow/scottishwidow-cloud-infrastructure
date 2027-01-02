@@ -1,12 +1,12 @@
 # Identity Center
 
-The `identity-center` root owns the permission sets and the account assignments of IAM Identity Center. For the environment, see the [Organization README](../README.md). For the terms, see [Shared language](../../../../CONTEXT-MAP.md#shared-language).
+The `identity-center` root owns the permission sets and the account assignments of IAM Identity Center. For the environment, see the [Organization README](../organization/README.md). For the terms, see [Shared language](../../../../CONTEXT-MAP.md#shared-language).
 
 | Item | Value |
 | --- | --- |
-| Stack component | `aws/organization/identity-center` |
-| Stack | `aws-organization` |
-| State key | `organization/identity-center/terraform.tfstate` in `tf-state-scottishwidow-management` |
+| Stack component | `aws/management/identity-center` |
+| Stack | `aws-management` |
+| State key | `aws/management/identity-center/terraform.tfstate` in `tf-state-scottishwidow-management` |
 | Providers | `aws` |
 
 ## Resources
@@ -20,7 +20,7 @@ The root uses the [`identity_center` module](../../../../modules/identity_center
 
 The root finds the IAM Identity Center instance and the group with data sources. Users, groups, group memberships and the identity source are manual. The root does not own them.
 
-The stack reads `management_account_id` and `member_account_ids` from the outputs of the [`organization` root](../README.md). Apply the `organization` root first.
+The stack reads `management_account_id` and `member_account_ids` from the outputs of the [`organization` root](../organization/README.md). Apply the `organization` root first.
 
 ## Outputs
 
@@ -36,7 +36,7 @@ Do these steps from the repository root, with credentials of the Management acco
 2. Plan:
 
    ```sh
-   atmos terraform plan aws/organization/identity-center -s aws-organization
+   atmos terraform plan aws/management/identity-center -s aws-management
    ```
 
    Make sure that the plan shows no changes.
@@ -44,7 +44,7 @@ Do these steps from the repository root, with credentials of the Management acco
 3. Apply:
 
    ```sh
-   atmos terraform apply aws/organization/identity-center -s aws-organization
+   atmos terraform apply aws/management/identity-center -s aws-management
    ```
 
 4. Sign in to the AWS access portal. Make sure that each account shows both permission sets, and that each permission set opens a session.
@@ -65,3 +65,4 @@ A new Member account gets each permission set when the `organization` root has t
 ## Decisions
 
 - [ADR-0032](../../../../docs/adr/0032-identity-center-is-a-nested-root-with-a-custom-module.md): IAM Identity Center is a nested root with a custom module
+- [ADR-0037](../../../../docs/adr/0037-one-root-is-one-deployment-in-one-provider-scope.md): One root is one deployment in one Provider scope

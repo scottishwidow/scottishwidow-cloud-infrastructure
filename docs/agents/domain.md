@@ -19,8 +19,10 @@ This is a multi-context repo (monorepo). `CONTEXT-MAP.md` at the root points to 
 ├── docs/adr/                          ← all decisions
 └── live/
     ├── aws/
-    │   ├── management/CONTEXT.md      ← Management domain language
-    │   ├── organization/              ← Organization AWS root (no CONTEXT.md)
+    │   ├── management/                ← Management account
+    │   │   ├── CONTEXT.md             ← Nextcloud domain language
+    │   │   ├── organization/          ← Organization root (no CONTEXT.md)
+    │   │   └── identity-center/       ← Organization root (no CONTEXT.md)
     │   └── honeynet/                  ← Honeynet AWS roots (no CONTEXT.md)
     └── hetzner/
         └── honeynet/CONTEXT.md        ← Honeynet domain language
@@ -29,6 +31,9 @@ This is a multi-context repo (monorepo). `CONTEXT-MAP.md` at the root points to 
 One context can span two provider directories. The Honeynet keeps one `CONTEXT.md`, in
 `live/hetzner/honeynet/`, and it covers `live/aws/honeynet/` as well. Read `CONTEXT-MAP.md`
 to find which directories a context holds.
+
+The level below the provider is the Provider scope. One scope can hold more than one context:
+`live/aws/management/` holds the Nextcloud context and the Organization context.
 
 The Organization has no `CONTEXT.md`. Its terms are in the shared language of
 `CONTEXT-MAP.md`.

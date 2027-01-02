@@ -1,6 +1,6 @@
 # Nextcloud Ansible
 
-This directory holds the Ansible that configures the Nextcloud instance of the `management` environment. Ansible reaches the instance only through the SSM connection. There is no SSH key and no inbound port 22. See [ADR-0001](../../../../../docs/adr/0001-ansible-over-ssm.md). For the terms, see [CONTEXT.md](../../CONTEXT.md).
+This directory holds the Ansible that configures the Nextcloud instance of the Nextcloud environment. Ansible reaches the instance only through the SSM connection. There is no SSH key and no inbound port 22. See [ADR-0001](../../../../../docs/adr/0001-ansible-over-ssm.md). For the terms, see [CONTEXT.md](../../CONTEXT.md).
 
 ```text
 ansible/
@@ -62,7 +62,7 @@ A second run changes nothing.
 Run the `configure` workflow from the repository root:
 
 ```sh
-atmos workflow configure -f aws-management
+atmos workflow configure -f nextcloud
 ```
 
 The workflow exports `SSM_SCRATCH_BUCKET` and `AWS_REGION` from the `nextcloud` outputs, installs the pinned collections, then runs `playbooks/nextcloud-aio.yml`.

@@ -2,9 +2,10 @@
 
 ## Contexts
 
-- [Management](./live/aws/management/CONTEXT.md) — the `management` AWS environment:
-  the Nextcloud instance, its Terraform, and the Ansible that configures it.
-- [Organization](./live/aws/organization/README.md) — the `organization` AWS environment:
+- [Nextcloud](./live/aws/management/CONTEXT.md) — the Nextcloud environment:
+  the Nextcloud instance, its Terraform, and the Ansible that configures it. Its roots are in
+  the Management account.
+- [Organization](./live/aws/management/organization/README.md) — the Organization environment:
   the AWS Organization, its policy types, its trusted services, its Member accounts, and the
   IAM Identity Center access to each account.
   It has no `CONTEXT.md`. Its terms are in [Shared language](#shared-language).
@@ -46,8 +47,12 @@
 
 These terms apply to every context.
 
+**Provider scope**:
+The unit that isolates resources and credentials in one provider. It is an AWS account, a Hetzner project, an Azure subscription or a Google Cloud project.
+*Avoid*: "Account" or "project" alone, for all providers
+
 **Management account**:
-The AWS account that owns the AWS Organization. It holds the organization and the Terraform state buckets. Workloads do not belong in it. It is not the `management` environment, which is the Nextcloud environment.
+The AWS account that owns the AWS Organization. Its Provider scope has the name `management`. It holds the organization, IAM Identity Center, the DNS zone and the Terraform state buckets. Workloads do not belong in it.
 *Avoid*: Shared account, master account, payer account, main account
 
 **Member account**:

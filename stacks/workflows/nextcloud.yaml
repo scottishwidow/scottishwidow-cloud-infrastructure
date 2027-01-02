@@ -1,7 +1,6 @@
 workflows:
   apply:
     description: Apply network, nextcloud and dns, in that order.
-    stack: aws-management
     working_directory: .
     steps:
       - &require_env
@@ -10,19 +9,22 @@ workflows:
         command: ': "${AWS_PROFILE:?AWS_PROFILE is not set}"'
       - name: apply-network
         command: terraform apply aws/management/network
+        stack: aws-management
       - name: apply-nextcloud
         command: terraform apply aws/management/nextcloud
+        stack: aws-management
       - name: apply-dns
         command: terraform apply aws/management/dns
+        stack: aws-management
 
   configure:
     description: Deploy the Nextcloud AIO mastercontainer with nextcloud-aio.yml.
-    stack: aws-management
     working_directory: .
     steps:
       - *require_env
       - name: init-nextcloud
         command: terraform init aws/management/nextcloud
+        stack: aws-management
       - name: nextcloud-aio
         type: shell
         working_directory: live/aws/management/nextcloud/ansible

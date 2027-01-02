@@ -1,5 +1,10 @@
 components:
   terraform:
+    aws/management/organization: {}
+    aws/management/identity-center:
+      vars:
+        management_account_id: !terraform.output aws/management/organization management_account_id
+        member_account_ids: !terraform.output aws/management/organization account_ids
+    aws/management/dns: {}
     aws/management/network: {}
     aws/management/nextcloud: {}
-    aws/management/dns: {}

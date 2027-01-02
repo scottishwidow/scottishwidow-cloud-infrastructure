@@ -1,6 +1,6 @@
-# Management
+# Nextcloud
 
-The `management` AWS environment. It holds the Nextcloud instance, the Terraform that provisions it, and the Ansible that configures it. For the roots and the procedures, see [README.md](./README.md).
+The Nextcloud environment. Its roots are in the Management account. It holds the Nextcloud instance, the Terraform that provisions it, and the Ansible that configures it. For the roots and the procedures, see [README.md](./README.md).
 
 ## Language
 
