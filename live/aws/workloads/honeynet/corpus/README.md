@@ -57,8 +57,8 @@ The `apply` workflow applies this root in each provisioning, before `sensor_writ
 
 ## Decisions
 
-- [ADR-0039](../../../../../docs/adr/0039-the-corpus-is-in-the-workloads-account.md): the Corpus is in the Workloads account
 - [ADR-0020](../../../../../docs/adr/0020-the-corpus-keeps-source-records-verbatim.md): the Corpus keeps source records verbatim
 - [ADR-0022](../../../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md): the Corpus outlives the Honeynet
 - [ADR-0024](../../../../../docs/adr/0024-the-address-registry-lives-outside-the-corpus.md): the Address Registry lives outside the Corpus
 - [ADR-0027](../../../../../docs/adr/0027-the-sensor-writer-is-disposable-and-the-corpus-root-stands-alone.md): the `corpus` root stands alone
+- [ADR-0039](../../../../../docs/adr/0039-the-corpus-is-in-the-workloads-account.md): the Corpus is in the Workloads account
