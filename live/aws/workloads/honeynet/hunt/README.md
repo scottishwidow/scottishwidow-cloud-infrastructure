@@ -1,12 +1,12 @@
 # Hunt
 
-The `hunt` root owns the Hunt Host, an arm64 EC2 instance of `hunt_host_instance_type` that runs DuckDB queries against the Corpus. The Hunt Host is disposable. It parses content that an attacker controls, so it has its own VPC and accepts no inbound connections. For the environment, see the [Honeynet README](../../../hetzner/honeynet/README.md). For the terms, see [CONTEXT.md](../../../hetzner/honeynet/CONTEXT.md).
+The `hunt` root owns the Hunt Host, an arm64 EC2 instance of `hunt_host_instance_type` that runs DuckDB queries against the Corpus. The Hunt Host is disposable. It parses content that an attacker controls, so it has its own VPC and accepts no inbound connections. For the environment, see the [Honeynet README](../../../../hetzner/honeynet/README.md). For the terms, see [CONTEXT.md](../../../../hetzner/honeynet/CONTEXT.md).
 
 | Item | Value |
 | --- | --- |
-| Stack component | `aws/honeynet/hunt` |
-| Stack | `honeynet` |
-| State key | `honeynet/hunt/terraform.tfstate` in `tf-state-scottishwidow-hetzner` |
+| Stack component | `aws/workloads/honeynet/hunt` |
+| Stack | `aws-workloads` |
+| State key | `aws/workloads/honeynet/hunt/terraform.tfstate` in `tf-state-scottishwidow-workloads` |
 | Providers | `aws` |
 
 ## Resources
@@ -39,9 +39,9 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 | --- | --- |
 | `site.yml` | Runs the `duckdb`, `corpus_views` and `notebook` roles |
 | `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that `cowrie_session_output` has the server output of that probe session and marks it as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the T1083 and T1562.004 patterns match their positive samples and no negative sample, that the verification run gives no T1083, T1497.001 or T1562.004 row, that `honeypot_sessions` counts one fetch command, one download and one sinkholed download in that session, that `fetch_command_count` gives the expected count for sample inputs, that `honeynet_produced_input` gives the expected mark for sample inputs, that `input_events` does not count the Sinkhole body that the download session ran, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, that a 13-month scan completes, that JupyterLab listens on `127.0.0.1` only and refuses a request without the token, that the JupyterLab user cannot write the hunt database or the session file, and that a new notebook kernel reads `flow_sessions`. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
-| `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../hetzner/honeynet/README.md#address-registry-refresh). |
+| `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../../hetzner/honeynet/README.md#address-registry-refresh). |
 
-The tests in `ansible/tests/` run the view SQL in a local DuckDB on made-up records. They need no Hunt Host. To run them, start in `live/aws/honeynet/hunt/ansible`:
+The tests in `ansible/tests/` run the view SQL in a local DuckDB on made-up records. They need no Hunt Host. To run them, start in `live/aws/workloads/honeynet/hunt/ansible`:
 
 ```sh
 uv run --locked pytest
@@ -91,8 +91,8 @@ Run the Honeynet `verify` workflow before `verify-hunt`. `verify-hunt` looks for
 Open an SSM session from the repository root, then run `hunt`:
 
 ```sh
-atmos terraform init aws/honeynet/hunt -s honeynet
-aws ssm start-session --target "$(atmos terraform output aws/honeynet/hunt -s honeynet --skip-init -- -raw hunt_host_instance_id)"
+atmos terraform init aws/workloads/honeynet/hunt -s aws-workloads
+aws ssm start-session --target "$(atmos terraform output aws/workloads/honeynet/hunt -s aws-workloads --skip-init -- -raw hunt_host_instance_id)"
 hunt
 ```
 
@@ -149,7 +149,7 @@ The name comes from the private IP and the current configuration, not from the r
 
 ### Fetch attempts
 
-Cowrie can run a fetch command and write no download event. The causes are in [Cowrie fetches](../../../hetzner/honeynet/README.md#cowrie-fetches). To list the sessions with a fetch command and no download event:
+Cowrie can run a fetch command and write no download event. The causes are in [Cowrie fetches](../../../../hetzner/honeynet/README.md#cowrie-fetches). To list the sessions with a fetch command and no download event:
 
 ```sql
 SELECT dt, host, session_id, src_ip, session_start, input_events, fetch_commands
@@ -188,7 +188,7 @@ The column has these limits:
 
 ### Lost Telnet input
 
-Cowrie can accept a Telnet login and lose the commands that follow. The causes are in [Cowrie Telnet input](../../../hetzner/honeynet/README.md#cowrie-telnet-input). To list the Telnet sessions with a successful login, no input and more client data than a login alone:
+Cowrie can accept a Telnet login and lose the commands that follow. The causes are in [Cowrie Telnet input](../../../../hetzner/honeynet/README.md#cowrie-telnet-input). To list the Telnet sessions with a successful login, no input and more client data than a login alone:
 
 ```sql
 SELECT
@@ -259,7 +259,7 @@ These rules apply to both views:
 
 - A byte that is not valid UTF-8 becomes U+FFFD in `output`. `cowrie_tty_frames.data` holds the original bytes.
 - The output includes the terminal echo, which repeats typed characters, and terminal control sequences.
-- Only output frames have data. The records leave the client data out. For this and for the limits of the source, see [Cowrie TTY logs](../../../hetzner/honeynet/README.md#cowrie-tty-logs).
+- Only output frames have data. The records leave the client data out. For this and for the limits of the source, see [Cowrie TTY logs](../../../../hetzner/honeynet/README.md#cowrie-tty-logs).
 - `src_ip` and `verification` come from the Cowrie records of the same `host` and session in every `dt`. When the session has no Cowrie record, `src_ip` is NULL and `verification` is false.
 - A filter on `dt` prunes the TTY partitions of `cowrie_tty_frames`. It does not prune those of `cowrie_session_output`, because one row holds the output of a session that crosses midnight UTC. There, `dt` is the date of the first output.
 
@@ -282,7 +282,7 @@ Cowrie writes each failed login in its own session, so a `threshold` row applies
 From the repository root:
 
 ```sh
-atmos terraform destroy aws/honeynet/hunt -s honeynet
+atmos terraform destroy aws/workloads/honeynet/hunt -s aws-workloads
 ```
 
 The Corpus does not change. The `destroy` workflow also destroys this root first.
@@ -294,15 +294,15 @@ The Corpus does not change. The `destroy` workflow also destroys this root first
 - `hunt_host_instance_type` must be arm64, to match the AMI.
 - The `duckdb` version in the `notebook` role's [`pyproject.toml`](./ansible/roles/notebook/files/pyproject.toml) and `uv.lock`, and in the [`pyproject.toml`](./ansible/pyproject.toml) and `uv.lock` of the tests, must be `duckdb_version` in the `duckdb` role. Change them together.
 - `honeypot_private_ip` gives the private IP of a Honeypot, and `honeypot_name` gives the name for a private IP. Both use `honeypot_1_host_number` in `stacks/_honeynet-defaults.yaml` and `corpus_views_honeynet_address_prefix`, which must match `network_ip_range` in the `network` root. After a change to one of them, `flow_sessions` does not join the older records, and [`honeypot`](#suricata-records-of-one-honeypot) can be wrong for them.
-- `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` must match `suricata_hunt_sid_min` and `suricata_hunt_sid_max` in the Honeynet [`group_vars/all.yml`](../../../hetzner/honeynet/ansible/playbooks/group_vars/all.yml).
-- The `sinkholed` column compares `shasum`, and the `honeynet_produced` column compares the hash of the input, with the SHA-256 of `sinkhole_response_body` in the Honeynet [`vars/sinkhole.yml`](../../../hetzner/honeynet/ansible/vars/sinkhole.yml). After a change to that file, run `configure` and then `configure-hunt`.
+- `corpus_views_hunt_sid_min` and `corpus_views_hunt_sid_max` must match `suricata_hunt_sid_min` and `suricata_hunt_sid_max` in the Honeynet [`group_vars/all.yml`](../../../../hetzner/honeynet/ansible/playbooks/group_vars/all.yml).
+- The `sinkholed` column compares `shasum`, and the `honeynet_produced` column compares the hash of the input, with the SHA-256 of `sinkhole_response_body` in the Honeynet [`vars/sinkhole.yml`](../../../../hetzner/honeynet/ansible/vars/sinkhole.yml). After a change to that file, run `configure` and then `configure-hunt`.
 - The `tags` must not match the management VPC data source in the Nextcloud root.
 - Do not store Corpus data in the hunt database. Change a view in `roles/corpus_views/templates/views.sql.j2`, then run `configure-hunt`.
 
 ## Decisions
 
-- [ADR-0018](../../../../docs/adr/0018-the-corpus-is-an-s3-bucket-in-the-shared-aws-account.md): the Corpus is an S3 bucket in the Management account
-- [ADR-0020](../../../../docs/adr/0020-the-corpus-keeps-source-records-verbatim.md): the Corpus keeps source records verbatim
-- [ADR-0022](../../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md): the Corpus outlives the Honeynet, and `corpus_coverage`
-- [ADR-0024](../../../../docs/adr/0024-the-address-registry-lives-outside-the-corpus.md): the Address Registry lives outside the Corpus
-- [ADR-0033](../../../../docs/adr/0033-the-shape-of-a-check-decides-between-pytest-and-ansible.md): the shape of a check decides between pytest and Ansible
+- [ADR-0039](../../../../../docs/adr/0039-the-corpus-is-in-the-workloads-account.md): the Corpus is in the Workloads account
+- [ADR-0020](../../../../../docs/adr/0020-the-corpus-keeps-source-records-verbatim.md): the Corpus keeps source records verbatim
+- [ADR-0022](../../../../../docs/adr/0022-the-corpus-outlives-the-honeynet.md): the Corpus outlives the Honeynet, and `corpus_coverage`
+- [ADR-0024](../../../../../docs/adr/0024-the-address-registry-lives-outside-the-corpus.md): the Address Registry lives outside the Corpus
+- [ADR-0033](../../../../../docs/adr/0033-the-shape-of-a-check-decides-between-pytest-and-ansible.md): the shape of a check decides between pytest and Ansible

@@ -1,12 +1,12 @@
 # Sensor writer
 
-The `sensor_writer` root owns the credential path that lets the Sensor write to the Corpus. It is disposable: the `apply` workflow creates it and the `destroy` workflow destroys it with the Honeynet. For the environment, see the [Honeynet README](../../../hetzner/honeynet/README.md). For the terms, see [CONTEXT.md](../../../hetzner/honeynet/CONTEXT.md).
+The `sensor_writer` root owns the credential path that lets the Sensor write to the Corpus. It is disposable: the `apply` workflow creates it and the `destroy` workflow destroys it with the Honeynet. For the environment, see the [Honeynet README](../../../../hetzner/honeynet/README.md). For the terms, see [CONTEXT.md](../../../../hetzner/honeynet/CONTEXT.md).
 
 | Item | Value |
 | --- | --- |
-| Stack component | `aws/honeynet/sensor_writer` |
-| Stack | `honeynet` |
-| State key | `honeynet/sensor_writer/terraform.tfstate` in `tf-state-scottishwidow-hetzner` |
+| Stack component | `aws/workloads/honeynet/sensor_writer` |
+| Stack | `aws-workloads` |
+| State key | `aws/workloads/honeynet/sensor_writer/terraform.tfstate` in `tf-state-scottishwidow-workloads` |
 | Providers | `aws`, `hcloud` |
 
 ## Resources
@@ -45,7 +45,7 @@ Thus `bootstrap` and `pki/` must exist before you plan or apply this root.
 From the repository root, plan this root alone:
 
 ```sh
-atmos terraform plan aws/honeynet/sensor_writer -s honeynet
+atmos terraform plan aws/workloads/honeynet/sensor_writer -s aws-workloads
 ```
 
 The `apply` workflow applies this root after `corpus`. The `destroy` workflow destroys it after `sensor` and before `bootstrap`.
@@ -59,6 +59,6 @@ To revoke every Sensor certificate, set `sensor_writer_profile_enabled = false` 
 
 ## Decisions
 
-- [ADR-0019](../../../../docs/adr/0019-the-sensor-holds-no-long-lived-aws-credential.md): the Sensor holds no long-lived AWS credential
-- [ADR-0023](../../../../docs/adr/0023-the-bootstrap-root-is-disposable-and-the-sensor-address-is-read-at-apply.md): the Sensor address is read at apply
-- [ADR-0027](../../../../docs/adr/0027-the-sensor-writer-is-disposable-and-the-corpus-root-stands-alone.md): the Sensor writer is disposable
+- [ADR-0019](../../../../../docs/adr/0019-the-sensor-holds-no-long-lived-aws-credential.md): the Sensor holds no long-lived AWS credential
+- [ADR-0023](../../../../../docs/adr/0023-the-bootstrap-root-is-disposable-and-the-sensor-address-is-read-at-apply.md): the Sensor address is read at apply
+- [ADR-0027](../../../../../docs/adr/0027-the-sensor-writer-is-disposable-and-the-corpus-root-stands-alone.md): the Sensor writer is disposable

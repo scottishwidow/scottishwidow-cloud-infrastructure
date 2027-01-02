@@ -41,7 +41,7 @@ The record of what an intruder typed, tried and downloaded on a Honeypot. Cowrie
 _Avoid_: Transcript, capture, payload, session log
 
 **Corpus**:
-The retained telemetry from every Honeynet source. It is held outside the Honeynet hosts and outlives any of them.
+The retained telemetry from every Honeynet source. It is held outside the Honeynet hosts and outlives any of them. It is an S3 bucket in the Workloads account.
 _Avoid_: Data lake, archive, log store, warehouse
 
 **Hunt**:

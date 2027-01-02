@@ -12,7 +12,7 @@ from jinja2 import Template
 ANSIBLE_DIR = Path(__file__).resolve().parent.parent
 PLAYBOOK_DIR = ANSIBLE_DIR / "playbooks"
 VIEWS_ROLE = ANSIBLE_DIR / "roles" / "corpus_views"
-SINKHOLE_VARIABLES = ANSIBLE_DIR.parents[3] / "hetzner" / "honeynet" / "ansible" / "vars"
+SINKHOLE_VARIABLES = ANSIBLE_DIR.parents[4] / "hetzner" / "honeynet" / "ansible" / "vars"
 CORPUS_BUCKET = "made-up-corpus"
 ADDRESS_REGISTRY_BUCKET = "made-up-address-registry"
 

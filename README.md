@@ -8,7 +8,7 @@ The documentation of each environment tells how to provision, configure, verify 
 | --- | --- | --- | --- |
 | Organization | `live/aws/management/organization`, `live/aws/management/identity-center` | `aws-management` | [Organization](./live/aws/management/organization/README.md) |
 | Nextcloud | `live/aws/management/network`, `live/aws/management/nextcloud` | `aws-management` | [Management account](./live/aws/management/README.md) |
-| Honeynet | `live/hetzner/honeynet`, `live/aws/honeynet` | `honeynet` | [Honeynet](./live/hetzner/honeynet/README.md) |
+| Honeynet | `live/hetzner/honeynet`, `live/aws/workloads/honeynet` | `hetzner-honeynet`, `aws-workloads` | [Honeynet](./live/hetzner/honeynet/README.md) |
 
 The `bootstrap` and `dns` roots in `live/aws/management/` serve the whole Management account. See [Management account](./live/aws/management/README.md#terraform-roots). The `bootstrap` root in `live/aws/workloads/` serves the whole Workloads account.
 
@@ -29,8 +29,7 @@ Each new root obeys these rules. For the reasons, see [ADR-0037](./docs/adr/0037
 These roots do not obey all the rules:
 
 - `live/aws/management/network` and `live/aws/management/nextcloud` have no workload level, and their state keys do not follow the path.
-- The Honeynet roots are in the `honeynet` stack, which spans two Provider scopes. The AWS paths have no scope level. The state is in the Management account or local.
-- `live/hetzner/bootstrap` has resources in the Management account.
+- `live/hetzner/bootstrap` has resources in the Management account, and its state is local.
 
 ## Prerequisites
 
@@ -50,19 +49,21 @@ The Terraform roots keep their state in S3 buckets in `eu-central-1`:
 | --- | --- |
 | `bootstrap`, `organization`, `identity-center` and `dns` in `live/aws/management/` | `tf-state-scottishwidow-management`, keys under `aws/management/` |
 | `network` and `nextcloud` in `live/aws/management/` | `tf-state-scottishwidow-management`, keys under `mgmt/` |
-| `live/aws/workloads/bootstrap` | `tf-state-scottishwidow-workloads`, keys under `aws/workloads/` |
-| `live/hetzner/honeynet/*`, `live/aws/honeynet/*` | `tf-state-scottishwidow-hetzner`, keys under `honeynet/` |
+| `live/aws/workloads/bootstrap` | `tf-state-scottishwidow-workloads`, keys under `aws/workloads/bootstrap/` |
+| `live/aws/workloads/honeynet/*` | `tf-state-scottishwidow-workloads`, keys under `aws/workloads/honeynet/` |
+| `live/hetzner/honeynet/*` | `tf-state-scottishwidow-workloads`, keys under `hetzner/honeynet/` |
 
-The Hetzner `bootstrap` roots keep their state locally.
+`live/hetzner/bootstrap` keeps its state locally.
 
 The credentials must be able to read, write and delete objects in the bucket, including the `.tflock` lock file.
 
 ```sh
 export AWS_PROFILE=<profile>
-export AWS_MANAGEMENT_ACCOUNT_ID=<account-id>
+export AWS_MANAGEMENT_ACCOUNT_ID=<management-account-id>
+export AWS_WORKLOADS_ACCOUNT_ID=<workloads-account-id>
 ```
 
-`AWS_MANAGEMENT_ACCOUNT_ID` is the ID of the Management account, 12 digits. Each AWS root except `live/aws/workloads/bootstrap` deploys to that account. That root deploys to the Workloads account. The AWS provider of each root refuses every other account. The stacks give the ID to Terraform as `aws_account_id`. Do not put an account ID in Git.
+Each account ID has 12 digits. The roots in `live/aws/management/` and `live/hetzner/bootstrap` deploy to the Management account. The roots in `live/aws/workloads/` deploy to the Workloads account. `AWS_PROFILE` must be a profile of the account that holds the root and its state. For the Honeynet, the Hetzner roots included, that is the Workloads account. The AWS provider of each root refuses every other account. The stacks give the ID to Terraform as `aws_account_id`. Do not put an account ID in Git.
 
 The `bootstrap` roots `live/aws/management/bootstrap`, `live/aws/workloads/bootstrap` and `live/hetzner/bootstrap` have no stack entry. For these roots, give the ID to Terraform directly. For `live/aws/management/bootstrap` and `live/hetzner/bootstrap`:
 
@@ -70,11 +71,11 @@ The `bootstrap` roots `live/aws/management/bootstrap`, `live/aws/workloads/boots
 export TF_VAR_aws_account_id="$AWS_MANAGEMENT_ACCOUNT_ID"
 ```
 
-For `live/aws/workloads/bootstrap`, use a profile and the ID of the Workloads account:
+For `live/aws/workloads/bootstrap`, use a profile of the Workloads account:
 
 ```sh
 export AWS_PROFILE=<workloads-profile>
-export TF_VAR_aws_account_id=<workloads-account-id>
+export TF_VAR_aws_account_id="$AWS_WORKLOADS_ACCOUNT_ID"
 ```
 
 ### Hetzner Cloud tokens
@@ -85,7 +86,7 @@ The Honeynet has its own Hetzner Cloud project and API token with Read & Write p
 export HONEYNET_HCLOUD_TOKEN=<token>
 ```
 
-The `honeynet` stack gives the token to Terraform as `HCLOUD_TOKEN`, in the `env:` section of the stack file. Atmos ignores an `HCLOUD_TOKEN` that the shell already exports.
+The `hetzner-honeynet` stack gives the token to each of its roots as `HCLOUD_TOKEN`, in the `env:` section of the stack file. In the `aws-workloads` stack, only `sensor_writer` gets the token, because it reads a Hetzner primary IP. Atmos ignores an `HCLOUD_TOKEN` that the shell already exports.
 
 ### Bootstrap a new state bucket
 
@@ -117,7 +118,7 @@ Do not do these steps when the bucket exists. Use `terraform init` and `terrafor
 
 ### Hetzner bootstrap
 
-`live/hetzner/bootstrap` creates the Hetzner state bucket. It keeps its state locally. Set the [AWS credentials and the account ID](#aws-credentials), then apply the root manually before all other Hetzner roots:
+`live/hetzner/bootstrap` owns the bucket `tf-state-scottishwidow-hetzner` in the Management account. It keeps its state locally. No root uses that bucket as its backend, so no environment needs this root. To apply a change to it, set the [AWS credentials and the account ID](#aws-credentials) of the Management account:
 
 ```sh
 cd live/hetzner/bootstrap
@@ -134,7 +135,7 @@ atmos workflow <workflow> -f <workload>
 
 The documentation of each environment lists its workflows. Obey these rules for all stacks:
 
-- Each workflow stops before Terraform runs if `AWS_PROFILE`, `AWS_MANAGEMENT_ACCOUNT_ID` or the Hetzner token of the environment is not set.
+- Each workflow stops before Terraform runs if `AWS_PROFILE`, the account ID or the Hetzner token that it needs is not set.
 - `apply` and `destroy` ask for confirmation at each root.
 - `apply` ends after the last Terraform root. Run `configure` and `verify` separately.
 - There is no `plan` workflow. A root reads earlier roots with data sources, so its plan does not show changes that are not yet applied to those roots. Plan one root at a time:
@@ -146,7 +147,7 @@ The documentation of each environment lists its workflows. Obey these rules for 
 - No workflow turns off delete protection. Turn off the protection and apply that root before a `destroy` workflow. A protected resource stops the destroy at its root.
 - Stack files are the only source of Terraform variable values. Only secrets and the account ID come from `TF_VAR_*` or the environment.
 
-The state bucket `bootstrap` roots, `live/aws/management/bootstrap`, `live/aws/workloads/bootstrap` and `live/hetzner/bootstrap`, have no stack entry. They create the backend of the other roots. Run them with plain Terraform, as in [Bootstrap a new state bucket](#bootstrap-a-new-state-bucket).
+The state bucket `bootstrap` roots, `live/aws/management/bootstrap`, `live/aws/workloads/bootstrap` and `live/hetzner/bootstrap`, have no stack entry. Run them with plain Terraform, as in [Bootstrap a new state bucket](#bootstrap-a-new-state-bucket).
 
 ## Releases
 

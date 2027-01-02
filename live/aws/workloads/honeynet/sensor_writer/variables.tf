@@ -5,12 +5,12 @@ variable "aws_region" {
 }
 
 variable "aws_account_id" {
-  description = "ID of the AWS account that this root deploys to. The stack reads it from AWS_MANAGEMENT_ACCOUNT_ID."
+  description = "ID of the AWS account that this root deploys to. The stack reads it from AWS_WORKLOADS_ACCOUNT_ID."
   type        = string
 
   validation {
     condition     = can(regex("^[0-9]{12}$", var.aws_account_id))
-    error_message = "The account ID must have 12 digits. Set AWS_MANAGEMENT_ACCOUNT_ID to the ID of the Management account."
+    error_message = "The account ID must have 12 digits. Set AWS_WORKLOADS_ACCOUNT_ID to the ID of the Workloads account."
   }
 }
 
@@ -39,7 +39,7 @@ variable "sensor_ipv4_name" {
 variable "sensor_ca_certificate_path" {
   description = "Path to the PEM certificate of the Sensor CA. The CA is generated on the workstation at each provisioning, and the trust anchor takes this certificate as its bundle."
   type        = string
-  default     = "../../../hetzner/honeynet/pki/ca.crt"
+  default     = "../../../../hetzner/honeynet/pki/ca.crt"
 }
 
 variable "sensor_certificate_common_name" {

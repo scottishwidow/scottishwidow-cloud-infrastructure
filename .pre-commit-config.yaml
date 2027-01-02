@@ -47,9 +47,9 @@ repos:
     rev: 580f4ecf88124e8226fb96231fe92f115d14b339  # frozen: v0.17.8
     hooks:
       - id: ruff-check
-        files: ^live/(hetzner/honeynet|aws/honeynet/hunt)/ansible/tests/
+        files: ^live/(hetzner/honeynet|aws/workloads/honeynet/hunt)/ansible/tests/
       - id: ruff-format
-        files: ^live/(hetzner/honeynet|aws/honeynet/hunt)/ansible/tests/
+        files: ^live/(hetzner/honeynet|aws/workloads/honeynet/hunt)/ansible/tests/
 
   - repo: https://github.com/ansible/ansible-lint
     rev: b74fb6f73d234bf92672372cb1c10768e4018d16  # frozen: v26.11.0
@@ -59,9 +59,9 @@ repos:
         entry: sh -c 'config="$PWD/.ansible-lint" && cd live/hetzner/honeynet/ansible && ansible-lint --project-dir . --config-file "$config"'
         files: ^live/hetzner/honeynet/ansible/
       - id: ansible-lint
-        name: ansible-lint (aws-honeynet-hunt)
-        entry: sh -c 'config="$PWD/.ansible-lint" && cd live/aws/honeynet/hunt/ansible && ansible-lint --project-dir . --config-file "$config"'
-        files: ^live/aws/honeynet/hunt/ansible/
+        name: ansible-lint (aws-workloads-honeynet-hunt)
+        entry: sh -c 'config="$PWD/.ansible-lint" && cd live/aws/workloads/honeynet/hunt/ansible && ansible-lint --project-dir . --config-file "$config"'
+        files: ^live/aws/workloads/honeynet/hunt/ansible/
       - id: ansible-lint
         name: ansible-lint (aws-management-nextcloud)
         entry: sh -c 'config="$PWD/.ansible-lint" && cd live/aws/management/nextcloud/ansible && ansible-lint --project-dir . --config-file "$config"'

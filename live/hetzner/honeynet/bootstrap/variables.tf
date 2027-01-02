@@ -23,7 +23,7 @@ variable "location" {
 }
 
 variable "honeypot_count" {
-  description = "Number of Honeypots. honeypot-1 uses the Sensor primary IPv4. Each further Honeypot gets a Floating IPv4 named honeypot-N-ipv4. The honeynet stack sets it for the bootstrap, sensor and honeypots roots"
+  description = "Number of Honeypots. honeypot-1 uses the Sensor primary IPv4. Each further Honeypot gets a Floating IPv4 named honeypot-N-ipv4. The hetzner-honeynet stack sets it for the bootstrap, sensor and honeypots roots"
   type        = number
   default     = 1
 

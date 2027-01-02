@@ -1,5 +1,5 @@
 module "vpc" {
-  source = "../../../../modules/vpc"
+  source = "../../../../../modules/vpc"
 
   region = var.aws_region
   tags   = var.tags

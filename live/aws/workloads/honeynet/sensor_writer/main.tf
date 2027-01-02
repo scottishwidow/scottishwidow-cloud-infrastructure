@@ -1,5 +1,5 @@
 module "sensor_roles_anywhere" {
-  source = "../../../../modules/iam_roles_anywhere"
+  source = "../../../../../modules/iam_roles_anywhere"
 
   name                     = var.sensor_writer_name
   ca_certificate_pem       = file(pathexpand(var.sensor_ca_certificate_path))
