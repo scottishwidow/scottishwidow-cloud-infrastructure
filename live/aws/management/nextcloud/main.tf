@@ -39,6 +39,8 @@ module "next_cloud" {
   }
 }
 
+# The host needs the internet for apt, container images and SSM.
+#trivy:ignore:AWS-0104
 module "next_cloud_sg" {
   source  = "terraform-aws-modules/security-group/aws"
   version = "6.0.0"
@@ -65,11 +67,6 @@ module "next_cloud_sg" {
       description = "All protocols"
       ip_protocol = "-1"
       cidr_ipv4   = "0.0.0.0/0"
-    }
-    all-ipv6 = {
-      description = "All protocols"
-      ip_protocol = "-1"
-      cidr_ipv6   = "::/0"
     }
   }
 
