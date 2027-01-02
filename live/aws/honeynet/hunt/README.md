@@ -61,8 +61,8 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | `suricata_records`, `suricata_events`, `suricata_alerts`, `suricata_flows` | Suricata EVE records. `suricata_alerts.mitre_technique_ids` holds the ATT&CK technique IDs from the rule metadata. `honeypot` in the events, alerts and flows views holds the Honeypot name. See [Suricata records of one Honeypot](#suricata-records-of-one-honeypot). |
 | `cowrie_records`, `cowrie_events` | Cowrie records. `cowrie_events.sinkholed` is true for a download that the Sinkhole answered. |
 | `opencanary_records`, `opencanary_events` | OpenCanary records |
-| `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary. `input_events` counts the commands of a Cowrie session. `fetch_commands` counts the `wget`, `curl`, `tftp` and `ftpget` commands in its input that have a URL, address or host name. `download_events` counts its download events, successful and failed. `sinkholed_downloads` counts the downloads that the Sinkhole answered. The four counts are NULL for OpenCanary. See [Fetch attempts](#fetch-attempts). |
-| `flow_sessions` | Suricata flows joined to the sessions of the same Honeypot, with `input_events`, `fetch_commands`, `download_events` and `sinkholed_downloads` of the session |
+| `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary. `successful_logins` counts the successful logins of a Cowrie session. `input_events` counts its commands. `fetch_commands` counts the `wget`, `curl`, `tftp` and `ftpget` commands in its input that have a URL, address or host name. `download_events` counts its download events, successful and failed. `sinkholed_downloads` counts the downloads that the Sinkhole answered. The five counts are NULL for OpenCanary. See [Fetch attempts](#fetch-attempts) and [Lost Telnet input](#lost-telnet-input). |
+| `flow_sessions` | Suricata flows joined to the sessions of the same Honeypot, with `successful_logins`, `input_events`, `fetch_commands`, `download_events` and `sinkholed_downloads` of the session |
 | `alert_sessions` | One row for each Suricata alert, with its flow and Honeypot session. The join is on `host`, `flow_id` and `dt`, not on time. `flow_recorded` is false when the flow record is not in the same `dt` as the alert. This includes a flow that has not ended yet and a flow that ends on the next UTC date. When `flow_recorded` is true and `source` is NULL, no Honeypot session matches the flow. |
 | `corpus_coverage` | One row for each `source`, `host` and `dt`, with the first and last event time and the record count |
 | `address_registry` | The IPv4 ranges of the pinned Registry Release, with `asn`, `as_organisation` and `country_code` |
@@ -162,6 +162,48 @@ ORDER BY session_start;
 `fetch_commands` counts text, not executions. In `wget <url> || curl <url>` it counts two commands, also when the first one succeeds. Cowrie writes the command of `sh -c` as a second input, so that command counts twice.
 
 Cowrie also writes a `cowrie.session.file_download` event with no `url` when a session writes a file through a redirect. `download_events` counts this event, so the query does not list a session that has a skipped fetch and such a file.
+
+### Lost Telnet input
+
+Cowrie can accept a Telnet login and lose the commands that follow. The causes are in [Cowrie Telnet input](../../../hetzner/honeynet/README.md#cowrie-telnet-input). To list the Telnet sessions with a successful login, no input and more client data than a login alone:
+
+```sql
+SELECT
+    dt, host, session_id, flow_id, src_ip, session_start, bytes_to_server,
+    bytes_to_server - 66 * packets_to_server AS estimated_client_bytes
+FROM flow_sessions
+WHERE dt >= current_date - 7
+    AND source = 'cowrie'
+    AND protocol = 'telnet'
+    AND successful_logins > 0
+    AND input_events = 0
+    AND bytes_to_server - 66 * packets_to_server > 100
+    AND NOT verification
+ORDER BY session_start;
+```
+
+`bytes_to_server` comes from the Suricata flow and includes the packet headers, so it is not the payload size. A login that sends one character in each packet can have more bytes than a login with lost commands. The query subtracts 66 bytes for each packet: 14 for Ethernet, 20 for IPv4 and 32 for TCP with timestamps.
+
+The threshold of 100 comes from sessions on a local Cowrie container with Suricata on its interface:
+
+| Session | `bytes_to_server` | Estimated client bytes |
+| --- | --- | --- |
+| Login alone, with different Telnet options and packet sizes | 486 to 2988 | 24 to 84 |
+| Login and two short lost commands | 901 | 43 |
+| Login and six lost commands, 111 bytes with the line ends | 732 to 1260 | 138 |
+
+The result is a list of candidates:
+
+- The query misses a session with only a few short commands. To find it, decrease the threshold. The query then also lists logins alone.
+- A client that does not use TCP timestamps has 12 bytes less in each packet. In IPS mode, Suricata counts no Ethernet header, which is 14 bytes less. The query then misses sessions until you decrease the 66.
+- Long credentials, more than one login attempt and retransmitted packets increase the estimate.
+
+To recognise the `DO ECHO` cause, read the `cowrie_events` of the session. It has both of these signs:
+
+- A `cowrie.telnet.option` event with `command` `DO` and `option_name` `ECHO` in `record`.
+- A `cowrie.login.success` event immediately before `cowrie.session.closed`, some milliseconds apart. In a usual session, the login event comes when the client sends the password.
+
+The first sign alone is not sufficient, because a client that answers the negotiation also sends `DO ECHO`.
 
 ### ATT&CK techniques
 
