@@ -29,6 +29,14 @@
   check_mode: false
   failed_when: false
 
+- name: Read the output chain
+  ansible.builtin.command:
+    cmd: nft list chain inet filter output
+  register: sensor_network_check_output_chain
+  changed_when: false
+  check_mode: false
+  failed_when: false
+
 - name: Read the DNAT chain
   ansible.builtin.command:
     cmd: nft list chain ip nat prerouting
@@ -106,6 +114,17 @@
       The input rule to queue 0 with bypass for the Sinkhole flows, before the established rule,
       is missing on the Sensor. It belongs to the Sensor user data in live/hetzner/honeynet/sensor,
       not to Ansible. Fix the template and replace the Sensor.
+    quiet: true
+
+- name: Require the output rule to queue the Sinkhole replies
+  ansible.builtin.assert:
+    that: >-
+      'ip daddr ' ~ honeynet_network_ip_range ~ ' ct status dnat queue flags bypass to 0'
+      in sensor_network_check_output_chain.stdout_lines | map('trim')
+    fail_msg: >-
+      The output rule to queue 0 with bypass for the Sinkhole replies is missing on the Sensor.
+      It belongs to the Sensor user data in live/hetzner/honeynet/sensor, not to Ansible.
+      Fix the template and replace the Sensor.
     quiet: true
 
 - name: Require the Sinkhole DNAT and the input rule for each Sinkhole port

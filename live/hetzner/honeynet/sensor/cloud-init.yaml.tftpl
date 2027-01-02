@@ -90,6 +90,7 @@ write_files:
 
         chain output {
           type filter hook output priority filter; policy accept;
+          ip daddr $honeynet ct status dnat queue num 0 bypass
         }
       }
 

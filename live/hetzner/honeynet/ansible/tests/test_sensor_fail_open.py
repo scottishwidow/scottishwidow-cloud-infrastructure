@@ -51,6 +51,15 @@ def test_honeypot_answers_with_suricata_stopped(honeypot_address, port, greeting
 
 
 @pytest.mark.usefixtures("suricata_stopped")
+def test_sinkhole_answers_with_suricata_stopped(honeypot, ansible_vars):
+    result = honeypot.run(
+        "curl --silent --show-error --max-time 20 %s",
+        f"http://{ansible_vars['verify_internet_host']}/",
+    )
+    assert ansible_vars["sinkhole_marker"] in result.stdout, result.stderr
+
+
+@pytest.mark.usefixtures("suricata_stopped")
 def test_containment_holds_with_suricata_stopped(containment_drops, connect_to_internet):
     before = containment_drops()
     connection = connect_to_internet()
