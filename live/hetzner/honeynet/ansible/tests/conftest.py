@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import urllib.request
 import uuid
 from dataclasses import dataclass
@@ -44,6 +45,7 @@ S3_RETRIES = Config(retries={"mode": "standard", "total_max_attempts": 5})
 PROBE_PREFIX = "verify/sensor-credential/"
 ACCESS_DENIED = "<Code>AccessDenied</Code>"
 SCRATCH_COMMON_NAME = "honeynet-verify-workstation"
+VECTOR_RETRY_WAIT_SECONDS = 45
 VECTOR_CUT_OFF_TABLE = "inet verify_corpus"
 VECTOR_CUT_OFF_RULESET = f"""\
 table {VECTOR_CUT_OFF_TABLE} {{
@@ -181,9 +183,16 @@ class SessionEvidenceProbes:
 
 
 class VectorCutOff:
-    def __init__(self, host):
+    def __init__(self, host, since):
         self._host = host
+        self._since = since
         self._connected = False
+
+    def _upload_failed(self):
+        journal = self._host.run(
+            "journalctl --unit=vector.service --output=cat --since=%s", f"@{self._since}"
+        )
+        return journal.rc != 0 or "Retrying after error" in journal.stdout
 
     def reconnect(self):
         if self._connected:
@@ -192,6 +201,10 @@ class VectorCutOff:
         if result.rc != 0:
             pytest.fail(f"nft delete table {VECTOR_CUT_OFF_TABLE}: {result.stderr.strip()}")
         self._connected = True
+        # systemd kills Vector when a clean stop takes longer than TimeoutStopSec, and a stop
+        # waits for the next retry of a failed upload.
+        if self._upload_failed():
+            time.sleep(VECTOR_RETRY_WAIT_SECONDS)
 
 
 def load_ansible_variables(inventory_variables, variable_files):
@@ -545,9 +558,10 @@ def scratch_certificate(scratch_directory, ansible_vars):
 
 @pytest.fixture
 def vector_cut_off(host):
+    since = host.check_output("date +%s")
     result = host.run("echo %s | nft -f -", VECTOR_CUT_OFF_RULESET)
     if result.rc != 0:
         pytest.fail(f"nft could not add the table {VECTOR_CUT_OFF_TABLE}: {result.stderr.strip()}")
-    cut_off = VectorCutOff(host)
+    cut_off = VectorCutOff(host, since)
     yield cut_off
     cut_off.reconnect()

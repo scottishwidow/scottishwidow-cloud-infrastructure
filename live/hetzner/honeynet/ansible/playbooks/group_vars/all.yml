@@ -6,6 +6,10 @@ verify_cowrie_password: letmein
 # live/aws/honeynet/hunt/ansible/roles/corpus_views/defaults/main.yml the same.
 verify_cowrie_denied_password: Tr0ub4dor-not-listed
 
+# The check that the Corpus has each Cowrie record ignores older records. After a loss that you
+# accept, set this to a time after the last gap.
+verify_cowrie_records_start: "2027-01-02T14:00:00+00:00"
+
 verify_dns_query_name: example.com
 verify_dns_query_server: 8.8.8.8
 

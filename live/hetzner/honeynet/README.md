@@ -198,7 +198,7 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
    uv run --locked pytest -k <name>
    ```
 
-   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails. The tests of a Honeypot run one time for each Honeypot. The tests that look for a record in the Corpus kill or restart Vector on the Sensor. They do not check the Vector batch timer. In IPS mode, the fail-open tests stop Suricata and start it again.
+   The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails. The tests of a Honeypot run one time for each Honeypot. The tests that look for a record in the Corpus restart Vector on the Sensor. They do not check the Vector batch timer. In IPS mode, the fail-open tests stop Suricata and start it again.
 
    `bootstrap` creates the Hetzner SSH key and the Honeypot Addresses, and keeps its state locally. The `sensor_writer` root reads the Sensor primary IPv4 by name and the `sensor` root reads each Honeypot Address by name, so `bootstrap` comes before them.
 
