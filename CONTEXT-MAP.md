@@ -34,10 +34,11 @@
   under their own keys in the Hetzner state bucket, which `live/hetzner/bootstrap`
   creates. The bucket must exist first. The state bucket and the Corpus are the only
   shared resources, and both live in the Management account.
-- **Organization → every AWS context (accounts)**: the other AWS roots run in the
-  Management account, which owns the organization. The organization enables the service
-  control policy and resource control policy types, and attaches no policy. A policy of
-  either type can apply to a Member account, but never to the Management account.
+- **Organization → every AWS context (accounts)**: the AWS roots outside
+  `live/aws/workloads/` run in the Management account, which owns the organization. The
+  organization enables the service control policy and resource control policy types, and
+  attaches no policy. A policy of either type can apply to a Member account, but never to
+  the Management account.
   See [ADR-0031](./docs/adr/0031-the-estate-is-an-aws-organization-and-workloads-leave-the-management-account.md).
 - **Scan → every context (code only)**: Trivy reads every `.tf` file in the repo,
   but it provisions nothing and holds no AWS credentials — it reads *code*, never
@@ -52,7 +53,7 @@ The unit that isolates resources and credentials in one provider. It is an AWS a
 *Avoid*: "Account" or "project" alone, for all providers
 
 **Management account**:
-The AWS account that owns the AWS Organization. Its Provider scope has the name `management`. It holds the organization, IAM Identity Center, the DNS zone and the Terraform state buckets. Workloads do not belong in it.
+The AWS account that owns the AWS Organization. Its Provider scope has the name `management`. It holds the organization, IAM Identity Center, the DNS zone and its own Terraform state bucket. Workloads do not belong in it.
 *Avoid*: Shared account, master account, payer account, main account
 
 **Member account**:
