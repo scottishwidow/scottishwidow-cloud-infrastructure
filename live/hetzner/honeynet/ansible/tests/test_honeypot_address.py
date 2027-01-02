@@ -31,6 +31,8 @@ COWRIE_STOCK_IDENTITY = re.compile(r"svr04|phil|Debian GNU/Linux")
 OPENCANARY_LOGTYPES = {2000, 3000, 8001, 9001, 18001}
 COWRIE_FETCHES = {
     "wget": ("wget http://{host}/{file}", "http://{host}/{file}"),
+    "wget-https": ("wget https://{host}/{file}", "https://{host}/{file}"),
+    "curl-https": ("curl -o {file} https://{host}/{file}", "https://{host}/{file}"),
     "tftp": ("tftp -g -r {file} {host}", "tftp://{host}:69/{file}"),
     "ftpget": ("ftpget {host} {file}", "ftp://{host}/{file}"),
 }

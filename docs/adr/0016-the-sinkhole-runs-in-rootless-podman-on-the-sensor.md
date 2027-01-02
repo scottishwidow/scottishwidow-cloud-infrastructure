@@ -122,3 +122,21 @@ one direction gets no `http`, `tls` or `ftp` event.
   TCP. In IPS mode, Suricata sees the flow after the DNAT, on that port. Port 53
   stays a detection port, because IDS mode sees the flow before the DNAT.
 - A change to the `output` rules also replaces the Sensor.
+
+## Amendment, 2027-01-02: Cowrie fetches do not verify certificates
+
+The Sinkhole certificate is self-signed and names no host, so Cowrie refused it
+and each HTTPS fetch in a session failed.
+
+- **Cowrie fetches accept any certificate.** A startup file in the Cowrie
+  container replaces the TLS policy that the fetch commands use. The Cowrie
+  output plugins still verify certificates. Containment does not change, so a
+  fetch can reach only the Sinkhole.
+- **A Sinkhole CA that signs a certificate for each name is rejected.** A client
+  sends no server name for a literal IP, and the DNAT hides the original address
+  from the Sinkhole. The Sinkhole then cannot know which address to sign for, and
+  loaders often use a literal IP.
+- **The startup file depends on Cowrie internals.** It replaces
+  `BrowserLikePolicyForHTTPS` in `cowrie.core.download`. Python continues when
+  the startup file fails, so a Cowrie update can break HTTPS fetches with no
+  other sign. The live tests of the Cowrie downloads find this.
