@@ -6,7 +6,9 @@ workflows:
       - &require_env
         name: require-env
         type: shell
-        command: ': "${AWS_PROFILE:?AWS_PROFILE is not set}"'
+        command: |
+          : "${AWS_PROFILE:?AWS_PROFILE is not set}"
+          : "${AWS_MANAGEMENT_ACCOUNT_ID:?AWS_MANAGEMENT_ACCOUNT_ID is not set}"
       - name: apply-network
         command: terraform apply aws/management/network
         stack: aws-management

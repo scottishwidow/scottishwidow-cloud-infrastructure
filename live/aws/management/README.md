@@ -30,7 +30,7 @@ These roots belong to Nextcloud:
 
 ## Workflows
 
-The workflows are in `stacks/workflows/nextcloud.yaml`. They need `AWS_PROFILE`. No workflow runs `organization` or `identity-center`.
+The workflows are in `stacks/workflows/nextcloud.yaml`. They need `AWS_PROFILE` and `AWS_MANAGEMENT_ACCOUNT_ID`. No workflow runs `organization` or `identity-center`.
 
 | Workflow | Does |
 | --- | --- |

@@ -7,10 +7,14 @@ env:
 components:
   terraform:
     hetzner/honeynet/bootstrap: {}
-    aws/honeynet/corpus: {}
-    aws/honeynet/sensor_writer: {}
+    aws/honeynet/corpus:
+      vars: &aws_account_vars
+        aws_account_id: !env AWS_MANAGEMENT_ACCOUNT_ID
+    aws/honeynet/sensor_writer:
+      vars: *aws_account_vars
     hetzner/honeynet/network: {}
     hetzner/honeynet/sensor:
       vars: !include ../live/hetzner/honeynet/sensor/terraform.tfvars
     hetzner/honeynet/honeypots: {}
-    aws/honeynet/hunt: {}
+    aws/honeynet/hunt:
+      vars: *aws_account_vars

@@ -58,6 +58,15 @@ The credentials must be able to read, write and delete objects in the bucket, in
 
 ```sh
 export AWS_PROFILE=<profile>
+export AWS_MANAGEMENT_ACCOUNT_ID=<account-id>
+```
+
+`AWS_MANAGEMENT_ACCOUNT_ID` is the ID of the Management account, 12 digits. Each AWS root deploys to that account, and its AWS provider refuses every other account. The stacks give the ID to Terraform as `aws_account_id`. Do not put an account ID in Git.
+
+The `bootstrap` roots `live/aws/management/bootstrap` and `live/hetzner/bootstrap` have no stack entry. For these roots, give the ID to Terraform directly:
+
+```sh
+export TF_VAR_aws_account_id="$AWS_MANAGEMENT_ACCOUNT_ID"
 ```
 
 ### Hetzner Cloud tokens
@@ -74,7 +83,7 @@ The `honeynet` stack gives the token to Terraform as `HCLOUD_TOKEN`, in the `env
 
 A bootstrap root can create its state bucket and keep its own state in that bucket. When the bucket does not exist yet, Terraform cannot initialize the S3 backend. Do these steps in this sequence:
 
-1. In the bootstrap root, set the bucket and key in the `backend "s3"` block.
+1. Set the [AWS credentials and the account ID](#aws-credentials). In the bootstrap root, set the bucket and key in the `backend "s3"` block.
 2. Create `backend_override.tf` in the bootstrap root. Git ignores this file.
 
    ```hcl
@@ -100,7 +109,7 @@ Do not do these steps when the bucket exists. Use `terraform init` and `terrafor
 
 ### Hetzner bootstrap
 
-`live/hetzner/bootstrap` creates the Hetzner state bucket. It keeps its state locally. Apply the root manually before all other Hetzner roots:
+`live/hetzner/bootstrap` creates the Hetzner state bucket. It keeps its state locally. Set the [AWS credentials and the account ID](#aws-credentials), then apply the root manually before all other Hetzner roots:
 
 ```sh
 cd live/hetzner/bootstrap
@@ -117,7 +126,7 @@ atmos workflow <workflow> -f <workload>
 
 The documentation of each environment lists its workflows. Obey these rules for all stacks:
 
-- Each workflow stops before Terraform runs if `AWS_PROFILE` or the Hetzner token of the environment is not set.
+- Each workflow stops before Terraform runs if `AWS_PROFILE`, `AWS_MANAGEMENT_ACCOUNT_ID` or the Hetzner token of the environment is not set.
 - `apply` and `destroy` ask for confirmation at each root.
 - `apply` ends after the last Terraform root. Run `configure` and `verify` separately.
 - There is no `plan` workflow. A root reads earlier roots with data sources, so its plan does not show changes that are not yet applied to those roots. Plan one root at a time:
@@ -127,7 +136,7 @@ The documentation of each environment lists its workflows. Obey these rules for 
   ```
 
 - No workflow turns off delete protection. Turn off the protection and apply that root before a `destroy` workflow. A protected resource stops the destroy at its root.
-- Stack files are the only source of Terraform variable values. Only secrets come from `TF_VAR_*` or the environment.
+- Stack files are the only source of Terraform variable values. Only secrets and the account ID come from `TF_VAR_*` or the environment.
 
 The state bucket `bootstrap` roots, `live/aws/management/bootstrap` and `live/hetzner/bootstrap`, have no stack entry. They create the backend of the other roots. Run them with plain Terraform, as in [Bootstrap a new state bucket](#bootstrap-a-new-state-bucket).
 
