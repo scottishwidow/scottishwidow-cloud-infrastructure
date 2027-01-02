@@ -5,9 +5,12 @@ services:
     ports:
       - "{{ cowrie_ssh_port }}:2222"
       - "{{ cowrie_telnet_port }}:2223"
+    environment:
+      PYTHONPATH: {{ cowrie_container_source_dir }}:{{ cowrie_container_startup_dir }}
     volumes:
       - {{ cowrie_dir }}/etc:/cowrie/cowrie-git/etc:ro
       - {{ cowrie_dir }}/honeyfs:{{ cowrie_container_honeyfs_dir }}:ro
+      - {{ cowrie_dir }}/startup:{{ cowrie_container_startup_dir }}:ro
       - {{ cowrie_dir }}/var:/cowrie/cowrie-git/var
     cap_drop:
       - ALL

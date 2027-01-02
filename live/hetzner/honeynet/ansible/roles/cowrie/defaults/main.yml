@@ -13,6 +13,8 @@ cowrie_uid: 999
 cowrie_log_reader_group: session-evidence
 
 cowrie_container_honeyfs_dir: /cowrie/cowrie-git/honeyfs
+cowrie_container_source_dir: /cowrie/cowrie-git/src
+cowrie_container_startup_dir: /cowrie/startup
 
 # Cowrie refuses a fetch above this number of requests to one host in 60 seconds. A loader
 # that repeats in many sessions goes above the Cowrie default of 5. A higher limit sends no

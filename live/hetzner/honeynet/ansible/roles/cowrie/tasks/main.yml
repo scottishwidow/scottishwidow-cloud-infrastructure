@@ -65,6 +65,23 @@
   loop: "{{ cowrie_honeyfs_files }}"
   notify: Recreate Cowrie
 
+- name: Create the Cowrie startup directory
+  ansible.builtin.file:
+    path: "{{ cowrie_dir }}/startup"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: Write the startup code that lets Cowrie fetches accept the Sinkhole certificate
+  ansible.builtin.copy:
+    src: sitecustomize.py
+    dest: "{{ cowrie_dir }}/startup/sitecustomize.py"
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Recreate Cowrie
+
 - name: Write the Cowrie Compose file
   ansible.builtin.template:
     src: compose.yaml.j2
