@@ -19,11 +19,15 @@ vector_corpus_buffer_max_bytes: 5368709120
 
 vector_session_evidence_sources:
   - cowrie
+  - cowrie_tty
   - opencanary
 vector_session_evidence_buffer_max_bytes: 2147483648
 
 vector_cowrie_logs:
   - "{{ cowrie_dir }}/var/log/cowrie/cowrie.json*"
+vector_cowrie_tty_logs:
+  - "{{ cowrie_tty_export_outbox_directory }}/*.ndjson"
+vector_cowrie_tty_remove_after_seconds: 60
 vector_opencanary_logs:
   - "{{ opencanary_dir }}/var/opencanary.log"
 vector_sensor_buffer_max_bytes: 1073741824

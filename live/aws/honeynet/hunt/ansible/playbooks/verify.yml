@@ -35,9 +35,11 @@
     verify_coverage_sources:
       - suricata
       - cowrie
+      - cowrie_tty
       - opencanary
     verify_probe: "{{ verify_probe_session.stdout | default('[{}]', true) | from_json | first }}"
     verify_probe_flow: "{{ verify_probe_join.stdout | default('[{}]', true) | from_json | first }}"
+    verify_output: "{{ verify_probe_output.stdout | default('[{}]', true) | from_json | first }}"
     verify_canary: "{{ verify_canary_alert.stdout | default('[{}]', true) | from_json | first }}"
     verify_canary_input: "{{ verify_canary_session_input.stdout | default('[{}]', true) | from_json | first }}"
     verify_alert_rows: "{{ verify_alert_row_counts.stdout | default('[{}]', true) | from_json | first }}"
@@ -406,6 +408,41 @@
           stderr={{ verify_alert_row_counts.stderr | default('') }}
         success_msg: >-
           alert_sessions has one row for each of the {{ verify_alert_rows.alerts }} alerts of dt={{ verify_canary.dt }}.
+
+    - name: Read the server output of the probe session
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                count(*) AS sessions,
+                count(*) FILTER (WHERE contains(output, '{{ verify_probe.input | replace('echo ', '') | replace("'", "''") }}')) AS with_reply,
+                bool_and(verification) AS verification
+            FROM cowrie_session_output
+            WHERE host = '{{ verify_probe.host | replace("'", "''") }}'
+              AND session_id = '{{ verify_probe.session | replace("'", "''") }}';
+      register: verify_probe_output
+      changed_when: false
+      failed_when: false
+
+    - name: Require the probe session to have server output that is marked as verification traffic
+      ansible.builtin.assert:
+        that:
+          - verify_probe_output.rc == 0
+          - verify_output.sessions | default(0) | int == 1
+          - verify_output.with_reply | default(0) | int == 1
+          - verify_output.verification | default(false, true) | bool
+        fail_msg: >-
+          cowrie_session_output does not give the reply to "{{ verify_probe.input }}" with verification = true
+          for Cowrie session {{ verify_probe.session }} on {{ verify_probe.host }}. Result: {{ verify_output }}.
+          rc={{ verify_probe_output.rc | default('none') }} stdout={{ verify_probe_output.stdout | default('') }}
+          stderr={{ verify_probe_output.stderr | default('') }}
+        success_msg: >-
+          cowrie_session_output gives the server output of Cowrie session {{ verify_probe.session }} and
+          marks it as verification traffic.
 
     - name: Find the latest Cowrie download of the Honeynet verification run
       ansible.builtin.command:

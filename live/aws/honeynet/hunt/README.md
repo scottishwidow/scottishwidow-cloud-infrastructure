@@ -38,7 +38,7 @@ Ansible configures the Hunt Host over SSM only. The inventory finds the instance
 | Playbook | Does |
 | --- | --- |
 | `site.yml` | Runs the `duckdb`, `corpus_views` and `notebook` roles |
-| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the verification run gives no T1497.001 row, that `honeypot_sessions` counts one fetch command, one download and one sinkholed download in that session, that `fetch_command_count` gives the expected count for sample inputs, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, that a 13-month scan completes, that JupyterLab listens on `127.0.0.1` only and refuses a request without the token, that the JupyterLab user cannot write the hunt database or the session file, and that a new notebook kernel reads `flow_sessions`. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
+| `verify.yml` | Checks that the views open, that a `dt` filter reads one partition only, that the Session Evidence probe joins to its Suricata flow and is marked as verification traffic, that `cowrie_session_output` has the server output of that probe session and marks it as verification traffic, that the Sinkhole answered the latest Cowrie download of the verification run, that `session_techniques` has a T1105 row marked as verification traffic for that download session, that the T1497.001 pattern matches a sample shell capability check and no negative sample, that the verification run gives no T1497.001 row, that `honeypot_sessions` counts one fetch command, one download and one sinkholed download in that session, that `fetch_command_count` gives the expected count for sample inputs, that every closed Cowrie session has a duration, that `corpus_coverage` has rows for each source, that the pinned Registry Release gives AS 13335 for `1.1.1.1`, that a 13-month scan completes, that JupyterLab listens on `127.0.0.1` only and refuses a request without the token, that the JupyterLab user cannot write the hunt database or the session file, and that a new notebook kernel reads `flow_sessions`. It also checks that the Operator profile reads the Corpus from the workstation, and that the Registry Release in the Address Registry matches its pinned sha256. |
 | `refresh_address_registry.yml` | Runs on the workstation only. Builds one Registry Release and uploads it. The `refresh-address-registry` workflow runs it. See [Address Registry refresh](../../../hetzner/honeynet/README.md#address-registry-refresh). |
 
 The tests in `ansible/tests/` run the view SQL in a local DuckDB on made-up records. They need no Hunt Host. To run them, start in `live/aws/honeynet/hunt/ansible`:
@@ -50,7 +50,7 @@ uv run --locked pytest
 | Role | Does |
 | --- | --- |
 | `duckdb` | Installs the DuckDB CLI and the `httpfs` and `aws` extensions with pinned checksums, writes the session file with one secret for the Corpus and one for the Address Registry, and installs the `hunt` command |
-| `corpus_views` | Creates the normalising views and the `address_owner`, `fetch_command_count`, `honeynet_host_number`, `honeypot_name` and `honeypot_private_ip` macros in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
+| `corpus_views` | Creates the normalising views and the `address_owner`, `fetch_command_count`, `honeynet_host_number`, `honeypot_name`, `honeypot_private_ip` and `utf8_text` macros in `/var/lib/hunt/hunt.duckdb`. Its defaults pin the Registry Release. |
 | `notebook` | Installs uv with a pinned checksum, the Python environment from [`uv.lock`](./ansible/roles/notebook/files/uv.lock), the JupyterLab service `hunt-notebook` and the IPython startup file that opens `con`. It fails when the `duckdb` version in `uv.lock` is not `duckdb_version`. |
 
 The database holds views only. Every query reads the Corpus over S3, so a rewritten view runs again over all stored records with no reprocessing.
@@ -60,6 +60,8 @@ The database holds views only. Every query reads the Corpus over S3, so a rewrit
 | `corpus_records` | Every Corpus record, verbatim |
 | `suricata_records`, `suricata_events`, `suricata_alerts`, `suricata_flows` | Suricata EVE records. `suricata_alerts.mitre_technique_ids` holds the ATT&CK technique IDs from the rule metadata. `honeypot` in the events, alerts and flows views holds the Honeypot name. See [Suricata records of one Honeypot](#suricata-records-of-one-honeypot). |
 | `cowrie_records`, `cowrie_events` | Cowrie records. `cowrie_events.sinkholed` is true for a download that the Sinkhole answered. |
+| `cowrie_tty_frames` | One row for each frame of a Cowrie TTY log, in time order. See [Session output](#session-output). |
+| `cowrie_session_output` | One row for each `host` and `session_id` of Cowrie with server output. `output` is the text of all its TTY logs. |
 | `opencanary_records`, `opencanary_events` | OpenCanary records |
 | `honeypot_sessions` | Honeypot sessions from Cowrie and OpenCanary. `successful_logins` counts the successful logins of a Cowrie session. `input_events` counts its commands. `fetch_commands` counts the `wget`, `curl`, `tftp` and `ftpget` commands in its input that have a URL, address or host name. `download_events` counts its download events, successful and failed. `sinkholed_downloads` counts the downloads that the Sinkhole answered. The five counts are NULL for OpenCanary. See [Fetch attempts](#fetch-attempts) and [Lost Telnet input](#lost-telnet-input). |
 | `flow_sessions` | Suricata flows joined to the sessions of the same Honeypot, with `successful_logins`, `input_events`, `fetch_commands`, `download_events` and `sinkholed_downloads` of the session |
@@ -100,7 +102,7 @@ Each `hunt` session and each notebook kernel has a memory limit of 4 GB, `duckdb
 
 Filter on `dt` so that a query reads only the partitions it needs. To compare counts across periods, divide by the collection time in `corpus_coverage`.
 
-The Honeynet `verify` workflow writes its own traffic into the Corpus, and the Corpus keeps it verbatim. The `*_events` views and every view built on them have a `verification` column. To exclude the verification traffic, add `WHERE NOT verification`. The rule is in the comment above `verification_markers` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The marker values are the `corpus_views_verification_*` values in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). They must match the Honeynet pytest checks, `verify.yml` and `group_vars/all.yml`. A view with the `verification` column reads all Cowrie records, also when the query filters on `dt`.
+The Honeynet `verify` workflow writes its own traffic into the Corpus, and the Corpus keeps it verbatim. The `*_events` views, the TTY views and every view built on them have a `verification` column. To exclude the verification traffic, add `WHERE NOT verification`. The rule is in the comment above `verification_markers` in [`views.sql.j2`](./ansible/roles/corpus_views/templates/views.sql.j2). The marker values are the `corpus_views_verification_*` values in [`roles/corpus_views/defaults/main.yml`](./ansible/roles/corpus_views/defaults/main.yml). They must match the Honeynet pytest checks, `verify.yml` and `group_vars/all.yml`. A view with the `verification` column reads all Cowrie records, also when the query filters on `dt`.
 
 The Sinkhole returns one fixed body to every HTTP and HTTPS request, so all the downloads that it answered have one `shasum`. To group downloads by payload, add `WHERE NOT sinkholed`. The Sinkhole answers ports 80 and 443 only, so a loader that uses a different port gives a `cowrie.session.file_download.failed` record.
 
@@ -204,6 +206,43 @@ To recognise the `DO ECHO` cause, read the `cowrie_events` of the session. It ha
 - A `cowrie.login.success` event immediately before `cowrie.session.closed`, some milliseconds apart. In a usual session, the login event comes when the client sends the password.
 
 The first sign alone is not sufficient, because a client that answers the negotiation also sends `DO ECHO`.
+
+### Session output
+
+`cowrie_session_output` shows what a client saw in a Cowrie session:
+
+```sql
+SELECT output
+FROM cowrie_session_output
+WHERE host = 'honeypot-1'
+    AND session_id = '<session_id>';
+```
+
+`cowrie_tty_frames` has the time of each frame. To put the output in order with the commands of the session:
+
+```sql
+SELECT event_time, kind, text
+FROM (
+    SELECT event_time, 'input' AS kind, input AS text, 0 AS seq
+    FROM cowrie_events
+    WHERE host = 'honeypot-1' AND session = '<session_id>' AND event_id = 'cowrie.command.input'
+    UNION ALL
+    SELECT event_time, 'output', output, seq
+    FROM cowrie_tty_frames
+    WHERE host = 'honeypot-1' AND session = '<session_id>' AND direction = 2
+)
+ORDER BY event_time, kind, seq;
+```
+
+These rules apply to both views:
+
+- A byte that is not valid UTF-8 becomes U+FFFD in `output`. `cowrie_tty_frames.data` holds the original bytes.
+- The output includes the terminal echo, which repeats typed characters, and terminal control sequences.
+- Only output frames have data. The records leave the client data out. For this and for the limits of the source, see [Cowrie TTY logs](../../../hetzner/honeynet/README.md#cowrie-tty-logs).
+- `src_ip` and `verification` come from the Cowrie records of the same `host` and session in every `dt`. When the session has no Cowrie record, `src_ip` is NULL and `verification` is false.
+- A filter on `dt` prunes the TTY partitions of `cowrie_tty_frames`. It does not prune those of `cowrie_session_output`, because one row holds the output of a session that crosses midnight UTC. There, `dt` is the date of the first output.
+
+The views open and give no rows while the Corpus has no `cowrie_tty` object. In that state, `verify-hunt` fails at the check of the probe session. Run `configure` and `verify` first.
 
 ### ATT&CK techniques
 

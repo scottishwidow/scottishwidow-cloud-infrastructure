@@ -1,0 +1,6 @@
+---
+- name: Restart the TTY log exporter
+  ansible.builtin.systemd_service:
+    name: cowrie-tty-export.service
+    daemon_reload: true
+    state: restarted
