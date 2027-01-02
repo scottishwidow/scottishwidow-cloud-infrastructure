@@ -6,6 +6,8 @@ from pathlib import Path
 
 import duckdb
 import pytest
+import yaml
+from jinja2 import Template
 
 ANSIBLE_DIR = Path(__file__).resolve().parent.parent
 PLAYBOOK_DIR = ANSIBLE_DIR / "playbooks"
@@ -42,6 +44,13 @@ def views_sql(tmp_path_factory):
     if completed.returncode != 0:
         pytest.fail(f"render views.sql.j2: {completed.stdout}{completed.stderr}")
     return destination.read_text()
+
+
+@pytest.fixture(scope="session")
+def sinkhole_body():
+    variables = yaml.safe_load((SINKHOLE_VARIABLES / "sinkhole.yml").read_text())
+    template = Template(variables["sinkhole_response_body"], keep_trailing_newline=True)
+    return template.render(variables)
 
 
 @pytest.fixture

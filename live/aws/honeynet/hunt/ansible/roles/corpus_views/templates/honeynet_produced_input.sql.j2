@@ -1,0 +1,12 @@
+-- honeynet_produced_input(input) is true when the whole input is a text that the Honeynet
+-- produced: the Sinkhole body, or an error that the Cowrie tftp command prints. Cowrie writes
+-- the content of a script file as one input, so a session that runs such a file gives this text.
+CREATE MACRO honeynet_produced_input(input) AS
+    coalesce(
+        sha256(input) = '{{ corpus_views_sinkhole_sha256 }}'
+        OR regexp_full_match(
+            input,
+            'tftp: (?:(?:TFTP: )?Transfer timed out|\S+: Name or service not known)\n?'
+        ),
+        false
+    );

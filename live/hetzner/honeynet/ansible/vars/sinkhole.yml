@@ -1,5 +1,6 @@
 ---
 # The Honeynet playbooks and the Hunt playbooks load this file. The Hunt marks a Cowrie
 # download as sinkholed when its SHA-256 equals the hash of sinkhole_response_body.
+# It marks a Cowrie input as honeynet_produced when its SHA-256 equals the same hash.
 sinkhole_marker: 7f3a9c2e41d0
 sinkhole_response_body: "#!/bin/sh\n# {{ sinkhole_marker }}\nexit 0\n"

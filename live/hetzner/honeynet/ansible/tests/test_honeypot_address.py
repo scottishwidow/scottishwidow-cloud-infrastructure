@@ -260,7 +260,7 @@ def test_cowrie_download_comes_from_sinkhole(
         template.format(host=honeypot_vars[host_variable], file=fetched_file)
         for template in COWRIE_FETCHES[client]
     )
-    output = command_output(run_in_cowrie(f"{command}; cat {fetched_file}"))
+    output = command_output(run_in_cowrie(f"{command}; cat {fetched_file}; sh {fetched_file}"))
     assert honeypot_vars["sinkhole_marker"] in output, output
     assert "honeynet" not in output, output
 
@@ -268,7 +268,11 @@ def test_cowrie_download_comes_from_sinkhole(
     script = (REMOTE_SCRIPTS / "cowrie_fetch.py").read_text()
     since = f"{sent_after:%Y-%m-%dT%H:%M:%S}"
     body_sha256 = hashlib.sha256(honeypot_vars["sinkhole_response_body"].encode()).hexdigest()
-    expected = {"command_recorded": True, "download_sha256": body_sha256}
+    expected = {
+        "command_recorded": True,
+        "download_sha256": body_sha256,
+        "script_input_recorded": True,
+    }
 
     def is_recorded():
         result = honeypot.run(
@@ -280,7 +284,7 @@ def test_cowrie_download_comes_from_sinkhole(
         is_recorded,
         LOG_TIMEOUT_SECONDS,
         POLL_SECONDS,
-        f"{log_path} has no command and download of {url} from {workstation_ip} "
+        f"{log_path} has no command, download and script input of {url} from {workstation_ip} "
         f"with the SHA-256 of the Sinkhole response body",
     )
 

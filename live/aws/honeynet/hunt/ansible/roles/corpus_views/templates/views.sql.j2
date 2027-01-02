@@ -179,12 +179,16 @@ SELECT
     filename AS object_key
 FROM {{ corpus_read('cowrie') }};
 
+{% include 'honeynet_produced_input.sql.j2' %}
+
 CREATE VIEW cowrie_events AS
 SELECT
     event.*,
     {{ verification('event.src_ip', 'event.dest_ip', 'event.event_time') }} AS verification,
     -- The Sinkhole returns one fixed body to every request, so its downloads share one shasum.
-    coalesce(event.shasum = '{{ corpus_views_sinkhole_sha256 }}', false) AS sinkholed
+    coalesce(event.shasum = '{{ corpus_views_sinkhole_sha256 }}', false) AS sinkholed,
+    coalesce(event.event_id = 'cowrie.command.input', false)
+        AND honeynet_produced_input(event.input) AS honeynet_produced
 FROM (
 SELECT
     TRY_CAST(record->>'$.timestamp' AS TIMESTAMPTZ) AS event_time,
@@ -262,6 +266,7 @@ WITH session_matches AS (
     JOIN session_technique_patterns AS technique
         ON regexp_matches(event.input, technique.pattern)
     WHERE event.event_id = 'cowrie.command.input'
+        AND NOT event.honeynet_produced
     UNION ALL
     -- A failed download is still an attempt at the technique.
     SELECT
@@ -395,11 +400,15 @@ SELECT
     min(event_time) AS session_start,
     max(event_time) AS session_end,
     count(*) AS records,
-    count(*) FILTER (WHERE event_id = 'cowrie.command.input') AS input_events,
+    count(*) FILTER (
+        WHERE event_id = 'cowrie.command.input' AND NOT honeynet_produced
+    ) AS input_events,
     -- Cowrie can refuse or skip a fetch and write no download event. Then fetch_commands is
     -- the only sign of the attempt.
     CAST(coalesce(
-        sum(fetch_command_count(input)) FILTER (WHERE event_id = 'cowrie.command.input'), 0
+        sum(fetch_command_count(input)) FILTER (
+            WHERE event_id = 'cowrie.command.input' AND NOT honeynet_produced
+        ), 0
     ) AS BIGINT) AS fetch_commands,
     count(*) FILTER (
         WHERE event_id IN ('cowrie.session.file_download', 'cowrie.session.file_download.failed')
