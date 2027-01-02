@@ -52,3 +52,19 @@ least five times the asserted skew.
 - `event_type` is not a partition key. About 20 GB across 13 months is about 50 MB
   for each day, so `dt` prunes enough. Add `event_type` with Parquet compaction, if
   hunts get slow.
+
+## Amendment, 2027-01-02
+
+The Corpus has a fourth source, `cowrie_tty`. It holds the Cowrie TTY logs, which show what
+Cowrie printed to the client.
+
+A TTY log is binary, and each object under `source=` must be gzip NDJSON. An exporter on the
+Honeypot writes one record for each TTY frame: the session, the channel, the log type, the
+frame number, the time, the direction and the length. The data of an output frame is base64
+text. A frame above the Vector line limit becomes numbered parts. `dt` is the date of the
+frame time.
+
+These records are not verbatim. The exporter leaves out the data of input frames and exec
+command frames. A client can send a binary through its input, and the Honeynet collects no
+malware samples (ADR-0013). `cowrie.json` has the commands. The data that the exporter leaves
+out is not in the Corpus, so no later view can read it.

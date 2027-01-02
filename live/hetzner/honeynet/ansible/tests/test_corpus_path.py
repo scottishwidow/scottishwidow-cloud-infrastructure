@@ -1,3 +1,4 @@
+import base64
 import gzip
 import json
 import subprocess
@@ -14,6 +15,7 @@ from polling import poll
 
 REMOTE_SCRIPTS = Path(__file__).resolve().parent / "remote"
 SNTP_OFFSET_SCRIPT = REMOTE_SCRIPTS / "sntp_offset.py"
+COWRIE_SESSIONS_SCRIPT = REMOTE_SCRIPTS / "cowrie_sessions.py"
 SESSION_EVIDENCE_SCRIPT = REMOTE_SCRIPTS / "session_evidence.py"
 VECTOR_CONFIG = "/etc/vector/vector.yaml"
 MAXIMUM_CLOCK_SKEW_SECONDS = 1
@@ -65,6 +67,13 @@ def read_session_record(honeypot, source, log_path, nonce):
     return json.loads(result.stdout) if result.rc == 0 and result.stdout.strip() else None
 
 
+def read_cowrie_sessions(honeypot, log_path, command):
+    result = honeypot.run(
+        "python3 -c %s %s %s", COWRIE_SESSIONS_SCRIPT.read_text(), log_path, command
+    )
+    return json.loads(result.stdout) if result.rc == 0 and result.stdout.strip() else []
+
+
 def vector_sinks(host):
     sinks = yaml.safe_load(host.file(VECTOR_CONFIG).content_string).get("sinks")
     assert sinks, f"{VECTOR_CONFIG} has no sinks"
@@ -75,7 +84,7 @@ def sinks_without_disk_buffer(sinks):
     return [name for name, sink in sinks.items() if sink.get("buffer", {}).get("type") != "disk"]
 
 
-def find_corpus_object(s3, bucket, prefix, since, line, checked_keys):
+def read_new_corpus_objects(s3, bucket, prefix, since, checked_keys):
     for page in s3.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix):
         for entry in page.get("Contents", []):
             key = entry["Key"]
@@ -83,8 +92,13 @@ def find_corpus_object(s3, bucket, prefix, since, line, checked_keys):
                 continue
             checked_keys.add(key)
             body = s3.get_object(Bucket=bucket, Key=key)["Body"].read()
-            if line in gzip.decompress(body).decode().splitlines():
-                return key
+            yield key, gzip.decompress(body).decode().splitlines()
+
+
+def find_corpus_object(s3, bucket, prefix, since, line, checked_keys):
+    for key, lines in read_new_corpus_objects(s3, bucket, prefix, since, checked_keys):
+        if line in lines:
+            return key
     return None
 
 
@@ -291,4 +305,75 @@ def test_session_evidence_reaches_corpus(
         prefix,
         session_evidence_probes.sent_after,
         record["line"],
+    )
+
+
+def server_text(records):
+    # A delivered record can repeat.
+    frames = {
+        (record["seq"], record.get("part", 0)): base64.b64decode(record["data"])
+        for record in records
+        if "data" in record
+    }
+    return b"".join(data for _, data in sorted(frames.items())).decode(errors="replace")
+
+
+@pytest.mark.timeout(400)
+def test_sessions_with_same_input_keep_their_own_output_in_corpus(
+    honeypot, honeypot_vars, ansible_vars, operator_s3, run_in_cowrie, flush_vector
+):
+    epoch = int(honeypot.check_output("date +%s"))
+    # The Hunt views find this traffic by corpus_views_verification_cowrie_input_pattern.
+    command = f"echo session-evidence-{epoch}; date"
+    replies = []
+    for _ in range(2):
+        probe = run_in_cowrie(command)
+        assert probe.returncode == 0, f"Cowrie probe: {probe.stderr.strip()}"
+        replies.append(json.loads(probe.stdout)["command_output"].replace("\r", ""))
+        time.sleep(1)
+    assert replies[0] != replies[1], f"the two sessions have the same output: {replies}"
+
+    log_path = f"{honeypot_vars['cowrie_dir']}/var/log/cowrie/cowrie.json"
+    sessions = poll(
+        lambda: (
+            found
+            if len(found := read_cowrie_sessions(honeypot, log_path, command)) == len(replies)
+            else None
+        ),
+        SESSION_LOG_TIMEOUT_SECONDS,
+        SESSION_LOG_POLL_SECONDS,
+        f"{log_path} does not have {len(replies)} closed sessions with {command!r} "
+        f"after {SESSION_LOG_TIMEOUT_SECONDS} s",
+    )
+    assert sessions[1]["duplicate"], f"Cowrie kept the TTY log of each session: {sessions}"
+
+    prefix = f"source=cowrie_tty/host={honeypot_vars['inventory_hostname']}/dt="
+    since = datetime.fromtimestamp(epoch, UTC)
+    checked_keys = set()
+    records = {session["session"]: [] for session in sessions}
+
+    def both_outputs_are_in_corpus():
+        flush_vector()
+        for dt in {session["dt"] for session in sessions}:
+            for _, lines in read_new_corpus_objects(
+                operator_s3,
+                ansible_vars["corpus_bucket_name"],
+                f"{prefix}{dt}/",
+                since,
+                checked_keys,
+            ):
+                for record in map(json.loads, lines):
+                    if record["session"] in records:
+                        records[record["session"]].append(record)
+        return all(
+            reply in server_text(records[session["session"]]).replace("\r", "")
+            for session, reply in zip(sessions, replies, strict=True)
+        )
+
+    poll(
+        both_outputs_are_in_corpus,
+        CORPUS_TIMEOUT_SECONDS,
+        CORPUS_POLL_SECONDS,
+        f"the Corpus does not have the output of each session in {sessions} under {prefix} "
+        f"after {CORPUS_TIMEOUT_SECONDS} s",
     )

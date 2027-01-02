@@ -43,6 +43,7 @@ flowchart LR
                 canary["OpenCanary<br/>FTP :2121, HTTP :8080<br/>MSSQL :1433, MySQL :3306<br/>TCP banner :445→4445"]
                 sshd_h["sshd :22<br/>from 10.20.0.2 only"]
                 dockerd["Docker daemon<br/>DNS 8.8.8.8, proxy :3128"]
+                ttyexport["TTY log exporter<br/>no network access"]
                 vector_h["Vector<br/>disk buffer"]
                 timesyncd["timesyncd<br/>Sensor only"]
             end
@@ -83,6 +84,8 @@ flowchart LR
     fwd -->|"any other new<br/>outbound: DROP"| blocked(["Dropped<br/>Containment"])
 
     cowrie -->|"cowrie.json"| vector_h
+    cowrie -->|"TTY logs"| ttyexport
+    ttyexport -->|"frame records"| vector_h
     canary -->|"opencanary.log"| vector_h
     vector_h -->|"Session Evidence<br/>tcp 6000"| inp
     inp --> vector_s
@@ -101,7 +104,7 @@ flowchart LR
 | Host | Address | Runs |
 | --- | --- | --- |
 | Sensor | The Honeypot Addresses, `10.20.0.2` | nftables, Suricata, EveBox, Squid, Sinkhole (nginx, CoreDNS, Python responder), Vector, `aws_signing_helper`, chrony |
-| `honeypot-1`, `honeypot-2` | `10.20.0.11`, `10.20.0.12`, no public IP | Cowrie and OpenCanary in Docker, Vector, timesyncd |
+| `honeypot-1`, `honeypot-2` | `10.20.0.11`, `10.20.0.12`, no public IP | Cowrie and OpenCanary in Docker, the TTY log exporter, Vector, timesyncd |
 | Hunt Host | AWS VPC public subnet, no inbound ports | DuckDB, the `hunt` command, JupyterLab on `127.0.0.1` |
 
 The Log Volume is attached to the Sensor at `/srv/honeynet`. It holds `/var/log/suricata` and `/var/lib/evebox`, and it stays when Terraform replaces the Sensor.
@@ -306,6 +309,23 @@ Cowrie writes a `cowrie.command.input` event for each command in a Telnet sessio
 Cowrie does not lose complete lines that the client sends before the shell starts.
 
 To find these sessions, see [Lost Telnet input](../../aws/honeynet/hunt/README.md#lost-telnet-input).
+
+### Cowrie TTY logs
+
+Cowrie writes the input and the output of each shell and exec command to a TTY log. The `cowrie-tty-export` service on each Honeypot writes the frames of each closed log as NDJSON records, and Vector sends them to the Corpus as the source `cowrie_tty`. To read the output, see [Session output](../../aws/honeynet/hunt/README.md#session-output).
+
+- **Duplicates.** Cowrie deletes a closed log when a log with the same input exists, although the output can differ. The service makes a hard link to each log when Cowrie creates it, so it keeps the data of both.
+- **Session ID.** The name of an SSH log holds the session ID. The name of a Telnet log holds `None`. For a Telnet log, the service takes the session from the `cowrie.log.closed` event in `cowrie.json` that has the same open time, close time and output size.
+- **Client data.** The records hold the data of output frames only. For an input frame or an exec command frame, they hold the time, the direction and the length. See the amendment of [ADR-0020](../../../docs/adr/0020-the-corpus-keeps-source-records-verbatim.md).
+- **Outbox.** The service writes one file for each log. Vector removes the file after it read it. When Vector does not read, the service stops at the `cowrie_tty_export_outbox_max_*` limits in [`roles/cowrie_tty_export/defaults/main.yml`](./ansible/roles/cowrie_tty_export/defaults/main.yml) and keeps the links. The links use disk space until the export.
+
+These limits apply:
+
+- The terminal echo repeats typed characters in the output. Thus the output can hold text that the client typed.
+- A log that closes while the service is stopped can be lost. A `configure` run that changes the service restarts it.
+- Two Telnet sessions that open and close at the same millisecond with the same output size can exchange their session IDs.
+- A Telnet log that has no `cowrie.log.closed` event, for example after a Cowrie crash, gets the session `null`.
+- A log that Cowrie did not close is exported after `cowrie_tty_export_stale_seconds` without a write.
 
 ### Address Registry refresh
 
