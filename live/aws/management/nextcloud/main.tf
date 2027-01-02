@@ -4,7 +4,7 @@ module "next_cloud" {
 
   name = var.next_cloud_instance_name
 
-  ami                         = data.aws_ssm_parameter.ubuntu.value
+  ami                         = coalesce(var.next_cloud_image_id, data.aws_ssm_parameter.ubuntu.value)
   instance_type               = var.next_cloud_instance_type
   subnet_id                   = data.aws_subnet.public_zone_1.id
   vpc_security_group_ids      = [module.next_cloud_sg.id]
