@@ -19,7 +19,7 @@ flowchart LR
                 direction TB
                 sshd_s["sshd :2222<br/>key only"]
                 subgraph nft["nftables (user data)"]
-                    dnat["prerouting DNAT<br/>each Honeypot Address to its Honeypot<br/>Honeypot 80/443/53 out to Sinkhole"]
+                    dnat["prerouting DNAT<br/>each Honeypot Address to its Honeypot<br/>Honeypot 80/443/53/69/21 and FTP data<br/>out to Sinkhole"]
                     fwd["forward chain<br/>1. Containment drop<br/>2. queue 0 bypass<br/>3. established accept"]
                     inp["input chain<br/>queue 0 bypass for Sinkhole flows<br/>proxy, collector, NTP and Sinkhole ports<br/>from Honeynet only"]
                 end
@@ -33,6 +33,7 @@ flowchart LR
                 subgraph sink["Sinkhole (rootless Podman)"]
                     nginx["nginx<br/>:10080 HTTP, :10443 HTTPS<br/>200 + empty shell script"]
                     coredns["CoreDNS<br/>:10053<br/>A = 1.1.1.1, AAAA empty"]
+                    transfer["Python responder<br/>:10069 TFTP, :10021 FTP, :10020 FTP data<br/>empty shell script"]
                 end
             end
 
@@ -72,10 +73,11 @@ flowchart LR
 
     hp -->|"default route"| hgw
     hgw -->|"network route"| sensor
-    cowrie -->|"wget http/https,<br/>DNS lookups"| dnat
+    cowrie -->|"wget, tftp, ftpget,<br/>DNS lookups"| dnat
     dnat --> inp
     inp --> nginx
     inp --> coredns
+    inp --> transfer
     dockerd -->|"apt, image pulls"| squid
     squid --> upstream
     fwd -->|"any other new<br/>outbound: DROP"| blocked(["Dropped<br/>Containment"])
@@ -98,7 +100,7 @@ flowchart LR
 
 | Host | Address | Runs |
 | --- | --- | --- |
-| Sensor | The Honeypot Addresses, `10.20.0.2` | nftables, Suricata, EveBox, Squid, Sinkhole (nginx, CoreDNS), Vector, `aws_signing_helper`, chrony |
+| Sensor | The Honeypot Addresses, `10.20.0.2` | nftables, Suricata, EveBox, Squid, Sinkhole (nginx, CoreDNS, Python responder), Vector, `aws_signing_helper`, chrony |
 | `honeypot-1`, `honeypot-2` | `10.20.0.11`, `10.20.0.12`, no public IP | Cowrie and OpenCanary in Docker, Vector, timesyncd |
 | Hunt Host | AWS VPC public subnet, no inbound ports | DuckDB, the `hunt` command, JupyterLab on `127.0.0.1` |
 
@@ -115,7 +117,7 @@ Every packet between the internet and a Honeypot goes through the Sensor. The Ho
 | Attack on a honeypot port | Sensor DNAT, then forward chain | Cowrie or OpenCanary answers. |
 | New Honeypot connection to the internet | Forward chain, rule 1 | Dropped (Containment). |
 | Honeypot to another Honeypot | Private network, not through the Sensor | Dropped by the nftables rules of the other Honeypot. |
-| Honeypot HTTP, HTTPS or DNS to the internet | Sensor DNAT to the Sinkhole | The Sinkhole answers. Nothing leaves the Honeynet. |
+| Honeypot HTTP, HTTPS, DNS, TFTP or passive FTP to the internet | Sensor DNAT to the Sinkhole | The Sinkhole answers. Nothing leaves the Honeynet. |
 | Honeypot apt and image pulls | Squid on `10.20.0.2:3128` | Allowlisted domains only. |
 | Operator SSH | Sensor `:2222`, then ProxyCommand to Honeypot `:22` | Key only, from `admin_cidrs`. |
 | Session Evidence | Honeypot Vector to Sensor Vector on `10.20.0.2:6000` | The Sensor forwards records from known sources and hosts only. |

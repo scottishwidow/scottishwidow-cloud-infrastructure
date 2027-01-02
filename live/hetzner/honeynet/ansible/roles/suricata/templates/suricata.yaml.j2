@@ -38,6 +38,11 @@ app-layer:
       enabled: no
     dnp3:
       enabled: no
+    # In IPS mode, Suricata sees the Sinkhole flows after the DNAT.
+    tftp:
+      enabled: yes
+      detection-ports:
+        dp: 69, {{ (sinkhole_redirects | selectattr('port', 'equalto', 69) | first).sinkhole_port }}
 
 outputs:
   - eve-log:
@@ -55,6 +60,7 @@ outputs:
         - ssh
         - smb
         - ftp
+        - tftp
         - flow
 
   - pcap-log:

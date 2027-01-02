@@ -87,3 +87,24 @@ and `tcp 443` to the Sinkhole, and Containment drops all other ports.
 ## Amendment, 2026-11-20
 
 Atmos workflows replace the Makefile. `make configure` is now `atmos workflow configure -f honeynet`.
+
+## Amendment, 2027-01-02
+
+TFTP (`udp/69`) and passive FTP (`tcp/21`) also go to the Sinkhole.
+
+- **One custom responder answers both protocols.** It uses only the Python
+  standard library and runs in the official Python image, in its own rootless
+  container on the Sensor. Each read request gets the response body of the
+  Sinkhole. The responder refuses TFTP writes, FTP uploads and active-mode FTP,
+  and it writes nothing to disk.
+- **TFTP replies come from the port that received the request.** RFC 1350 lets
+  the server choose a new port for each transfer. A reply from a new port does
+  not match the connection that the Sensor redirected, so it does not get
+  through the NAT. The responder keeps no state for a transfer: the
+  client does the retransmission.
+- **FTP data uses one fixed port**, `sinkhole_ports.ftp_data`. A client connects
+  to the original destination address on the port that the `PASV` reply names, so
+  the Sensor redirects that same port. The `PASV` reply names `1.1.1.1`, for the
+  clients that use the address in the reply. Each data connection gets the
+  response body at once, without a link to a control connection, so an idle
+  client cannot hold the port.

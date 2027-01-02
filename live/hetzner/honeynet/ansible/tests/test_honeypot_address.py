@@ -1,5 +1,7 @@
 import ftplib
+import hashlib
 import http.client
+import ipaddress
 import json
 import re
 import socket
@@ -27,6 +29,15 @@ PING_NO_REPLY = 1
 COWRIE_PROMPT = re.compile(r"@([\w.-]+):\S*[#$]\s*$")
 COWRIE_STOCK_IDENTITY = re.compile(r"svr04|phil|Debian GNU/Linux")
 OPENCANARY_LOGTYPES = {2000, 3000, 8001, 9001, 18001}
+COWRIE_FETCHES = {
+    "wget": ("wget http://{host}/{file}", "http://{host}/{file}"),
+    "tftp": ("tftp -g -r {file} {host}", "tftp://{host}:69/{file}"),
+    "ftpget": ("ftpget {host} {file}", "ftp://{host}/{file}"),
+}
+TFTP_READ_REQUEST = 1
+TFTP_WRITE_REQUEST = 2
+TFTP_ERROR = 5
+TFTP_ACCESS_VIOLATION = 2
 
 
 def read_greeting(address, port):
@@ -135,6 +146,28 @@ def sent_after(honeypot):
 
 
 @pytest.fixture
+def fetched_file():
+    return f"verify-{uuid.uuid4().hex}.sh"
+
+
+@pytest.fixture
+def sinkhole_ftp_replies(honeypot, ansible_vars):
+    script = (REMOTE_SCRIPTS / "ftp_replies.py").read_text()
+
+    def send(*commands):
+        result = honeypot.run(
+            f"python3 -c %s %s {' '.join(['%s'] * len(commands))}",
+            script,
+            ansible_vars["verify_internet_host"],
+            *commands,
+        )
+        assert result.rc == 0, result.stderr
+        return json.loads(result.stdout)
+
+    return send
+
+
+@pytest.fixture
 def canary_nonce():
     return f"verify-{uuid.uuid4().hex}"
 
@@ -206,37 +239,104 @@ def test_cowrie_refuses_password_not_on_list(run_in_cowrie, ansible_vars):
 
 @pytest.mark.timeout(240)
 @pytest.mark.parametrize(
-    "url_variable",
+    "host_variable",
     [
-        pytest.param("verify_cowrie_download_url", id="address"),
-        pytest.param("verify_cowrie_hostname_download_url", id="hostname"),
+        pytest.param("verify_internet_host", id="address"),
+        pytest.param("verify_dns_query_name", id="hostname"),
     ],
 )
+@pytest.mark.parametrize("client", COWRIE_FETCHES)
 def test_cowrie_download_comes_from_sinkhole(
-    honeypot, honeypot_vars, run_in_cowrie, workstation_ip, sent_after, url_variable
+    honeypot,
+    honeypot_vars,
+    run_in_cowrie,
+    workstation_ip,
+    sent_after,
+    fetched_file,
+    client,
+    host_variable,
 ):
-    url = honeypot_vars[url_variable]
-    output = command_output(run_in_cowrie(f"wget {url}; cat {url.rsplit('/', 1)[1]}"))
+    command, url = (
+        template.format(host=honeypot_vars[host_variable], file=fetched_file)
+        for template in COWRIE_FETCHES[client]
+    )
+    output = command_output(run_in_cowrie(f"{command}; cat {fetched_file}"))
     assert honeypot_vars["sinkhole_marker"] in output, output
     assert "honeynet" not in output, output
 
     log_path = f"{honeypot_vars['cowrie_dir']}/var/log/cowrie/cowrie.json"
     script = (REMOTE_SCRIPTS / "cowrie_fetch.py").read_text()
     since = f"{sent_after:%Y-%m-%dT%H:%M:%S}"
-    expected = {"cowrie.command.input", "cowrie.session.file_download"}
+    body_sha256 = hashlib.sha256(honeypot_vars["sinkhole_response_body"].encode()).hexdigest()
+    expected = {"command_recorded": True, "download_sha256": body_sha256}
 
     def is_recorded():
         result = honeypot.run(
-            "python3 -c %s %s %s %s %s", script, log_path, since, workstation_ip, url
+            "python3 -c %s %s %s %s %s %s", script, log_path, since, workstation_ip, command, url
         )
-        return result.rc == 0 and set(json.loads(result.stdout)) == expected
+        return result.rc == 0 and json.loads(result.stdout) == expected
 
     poll(
         is_recorded,
         LOG_TIMEOUT_SECONDS,
         POLL_SECONDS,
-        f"{log_path} has no command and download of {url} from {workstation_ip}",
+        f"{log_path} has no command and download of {url} from {workstation_ip} "
+        f"with the SHA-256 of the Sinkhole response body",
     )
+
+
+@pytest.mark.parametrize(("client", "event_type"), [("tftp", "tftp"), ("ftpget", "ftp")])
+def test_suricata_records_file_request_to_sinkhole(
+    host, honeypot_vars, run_in_cowrie, eve_offset, fetched_file, client, event_type
+):
+    command, _ = COWRIE_FETCHES[client]
+    run_in_cowrie(command.format(host=honeypot_vars["verify_internet_host"], file=fetched_file))
+    script = (REMOTE_SCRIPTS / "eve_file_requests.py").read_text()
+
+    def is_recorded():
+        result = host.run(
+            "python3 -c %s %s %s %s %s",
+            script,
+            EVE_LOG,
+            str(eve_offset),
+            honeypot_vars["ansible_host"],
+            fetched_file,
+        )
+        return result.rc == 0 and event_type in json.loads(result.stdout)
+
+    poll(
+        is_recorded,
+        LOG_TIMEOUT_SECONDS,
+        POLL_SECONDS,
+        f"no {event_type} event for {fetched_file} from this Honeypot in {EVE_LOG}",
+    )
+
+
+def test_sinkhole_refuses_ftp_upload_and_active_mode(sinkhole_ftp_replies, fetched_file):
+    replies = sinkhole_ftp_replies(f"STOR {fetched_file}", "PORT 192,0,2,1,4,1")
+    accepted = {command: reply for command, reply in replies.items() if reply[0] != "5"}
+    assert accepted == {}
+
+
+def test_sinkhole_ftp_gives_public_address_and_fixed_data_port(sinkhole_ftp_replies, ansible_vars):
+    reply = sinkhole_ftp_replies("PASV")["PASV"]
+    address, port = ftplib.parse227(reply)
+    assert ipaddress.ip_address(address).is_global, reply
+    assert port == ansible_vars["sinkhole_ftp_data_port"], reply
+
+
+def test_sinkhole_refuses_tftp_write(honeypot, ansible_vars, fetched_file):
+    script = (REMOTE_SCRIPTS / "tftp_reply.py").read_text()
+    result = honeypot.run(
+        "python3 -c %s %s 69 %s %s",
+        script,
+        ansible_vars["verify_internet_host"],
+        str(TFTP_WRITE_REQUEST),
+        fetched_file,
+    )
+    assert result.rc == 0, result.stderr
+    reply = json.loads(result.stdout)
+    assert reply == {"opcode": TFTP_ERROR, "code": TFTP_ACCESS_VIOLATION, "port": 69}
 
 
 def test_ftp_banner_is_from_persona(honeypot_address, honeypot_vars):
@@ -316,6 +416,29 @@ def test_sensor_ports_are_closed_to_internet(honeypot_address, ansible_vars):
     }
     answering = [port for port in sorted(ports) if not is_closed(honeypot_address, port)]
     assert answering == [], f"Sensor ports that answer on {honeypot_address}: {answering}"
+
+
+def test_sinkhole_tftp_is_closed_to_internet(honeypot_address, ansible_vars):
+    (redirect,) = (
+        redirect for redirect in ansible_vars["sinkhole_redirects"] if redirect["port"] == 69
+    )
+    for port in (redirect["port"], redirect["sinkhole_port"]):
+        completed = subprocess.run(
+            [
+                sys.executable,
+                str(REMOTE_SCRIPTS / "tftp_reply.py"),
+                honeypot_address,
+                str(port),
+                str(TFTP_READ_REQUEST),
+                "verify.sh",
+            ],
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=True,
+        )
+        reply = json.loads(completed.stdout)
+        assert reply is None, f"TFTP answers on {honeypot_address}:{port}: {reply}"
 
 
 def test_honeypot_cannot_connect_to_other_honeypots(
