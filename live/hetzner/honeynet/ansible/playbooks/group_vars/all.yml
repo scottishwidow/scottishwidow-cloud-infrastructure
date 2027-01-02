@@ -5,9 +5,7 @@ verify_cowrie_password: letmein
 # Session Evidence nonce and the verify addresses. Keep corpus_views_verification_* in
 # live/aws/honeynet/hunt/ansible/roles/corpus_views/defaults/main.yml the same.
 verify_cowrie_denied_password: Tr0ub4dor-not-listed
-verify_cowrie_download_url: http://1.1.1.1/malware.sh
 
-verify_cowrie_hostname_download_url: http://example.com/loader.sh
 verify_dns_query_name: example.com
 verify_dns_query_server: 8.8.8.8
 

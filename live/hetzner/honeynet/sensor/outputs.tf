@@ -24,6 +24,7 @@ output "ansible_inventory" {
         proxy_port                         = var.proxy_port
         collector_port                     = var.collector_port
         sinkhole_redirects                 = local.sinkhole_redirects
+        sinkhole_ftp_data_port             = var.sinkhole_ports.ftp_data
         log_volume_device                  = module.sensor_log_volume.linux_device
       }
     }

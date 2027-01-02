@@ -33,6 +33,9 @@ locals {
     { protocol = "tcp", port = 443, sinkhole_port = var.sinkhole_ports.https },
     { protocol = "udp", port = 53, sinkhole_port = var.sinkhole_ports.dns },
     { protocol = "tcp", port = 53, sinkhole_port = var.sinkhole_ports.dns },
+    { protocol = "udp", port = 69, sinkhole_port = var.sinkhole_ports.tftp },
+    { protocol = "tcp", port = 21, sinkhole_port = var.sinkhole_ports.ftp },
+    { protocol = "tcp", port = var.sinkhole_ports.ftp_data, sinkhole_port = var.sinkhole_ports.ftp_data },
   ]
   dnat_sinkhole_rules = [
     for redirect in local.sinkhole_redirects :

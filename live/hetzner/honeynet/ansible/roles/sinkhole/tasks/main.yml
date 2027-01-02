@@ -151,6 +151,43 @@
     - Reload the Sinkhole user units
     - Restart the Sinkhole DNS service
 
+- name: Create the Sinkhole TFTP and FTP directory
+  ansible.builtin.file:
+    path: "{{ sinkhole_transfer_directory }}"
+    state: directory
+    owner: root
+    group: "{{ sinkhole_user }}"
+    mode: "0750"
+
+- name: Write the Sinkhole TFTP and FTP responder
+  ansible.builtin.copy:
+    src: transfer_responder.py
+    dest: "{{ sinkhole_transfer_directory }}/transfer_responder.py"
+    owner: root
+    group: "{{ sinkhole_user }}"
+    mode: "0640"
+  notify: Restart the Sinkhole TFTP and FTP service
+
+- name: Write the Sinkhole response body for TFTP and FTP
+  ansible.builtin.copy:
+    content: "{{ sinkhole_response_body }}"
+    dest: "{{ sinkhole_transfer_directory }}/body"
+    owner: root
+    group: "{{ sinkhole_user }}"
+    mode: "0640"
+  notify: Restart the Sinkhole TFTP and FTP service
+
+- name: Write the Sinkhole TFTP and FTP Quadlet unit
+  ansible.builtin.template:
+    src: sinkhole-transfer.container.j2
+    dest: "{{ sinkhole_quadlet_directory }}/sinkhole-transfer.container"
+    owner: root
+    group: "{{ sinkhole_user }}"
+    mode: "0640"
+  notify:
+    - Reload the Sinkhole user units
+    - Restart the Sinkhole TFTP and FTP service
+
 - name: Apply the Sinkhole changes
   ansible.builtin.meta: flush_handlers
 

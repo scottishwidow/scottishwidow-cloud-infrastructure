@@ -1,0 +1,23 @@
+[Unit]
+Description=Sinkhole TFTP and FTP
+
+[Container]
+ContainerName=sinkhole-transfer
+Image={{ sinkhole_python_image }}
+Exec=python3 /srv/transfer_responder.py --tftp-port {{ sinkhole_tftp_port }} --ftp-port {{ sinkhole_ftp_port }} --ftp-data-port {{ sinkhole_ftp_data_port }} --passive-address {{ sinkhole_dns_answer }} --body-file /srv/body
+Network=pasta
+PublishPort={{ sinkhole_listen_ip }}:{{ sinkhole_tftp_port }}:{{ sinkhole_tftp_port }}/udp
+PublishPort={{ sinkhole_listen_ip }}:{{ sinkhole_ftp_port }}:{{ sinkhole_ftp_port }}
+PublishPort={{ sinkhole_listen_ip }}:{{ sinkhole_ftp_data_port }}:{{ sinkhole_ftp_data_port }}
+Volume={{ sinkhole_transfer_directory }}:/srv:ro
+ReadOnly=true
+NoNewPrivileges=true
+LogDriver=journald
+
+[Service]
+TimeoutStartSec=300
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=default.target

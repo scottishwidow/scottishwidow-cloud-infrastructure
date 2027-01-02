@@ -94,16 +94,22 @@ variable "collector_port" {
 }
 
 variable "sinkhole_ports" {
-  description = "Ports of the Sinkhole on the Sensor private IP. The Sensor sends new Honeypot connections to HTTP, HTTPS and DNS outside the Honeynet to them. Only the Honeynet network can reach them"
+  description = "Ports of the Sinkhole on the Sensor private IP. The Sensor sends new Honeypot connections to HTTP, HTTPS, DNS, TFTP and FTP outside the Honeynet to them. A passive FTP client connects to ftp_data, so the Sensor redirects that same port. Only the Honeynet network can reach them"
   type = object({
-    http  = number
-    https = number
-    dns   = number
+    http     = number
+    https    = number
+    dns      = number
+    tftp     = number
+    ftp      = number
+    ftp_data = number
   })
   default = {
-    http  = 10080
-    https = 10443
-    dns   = 10053
+    http     = 10080
+    https    = 10443
+    dns      = 10053
+    tftp     = 10069
+    ftp      = 10021
+    ftp_data = 10020
   }
 }
 

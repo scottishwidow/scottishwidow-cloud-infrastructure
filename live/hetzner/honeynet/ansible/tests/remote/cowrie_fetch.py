@@ -1,9 +1,10 @@
 import json
 import sys
 
-log_path, since, source_ip, url = sys.argv[1:5]
+log_path, since, source_ip, command, url = sys.argv[1:6]
 
-recorded = set()
+command_recorded = False
+download_sha256 = None
 with open(log_path) as log:
     for line in log:
         try:
@@ -13,8 +14,8 @@ with open(log_path) as log:
         if event.get("src_ip") != source_ip or event.get("timestamp", "") < since:
             continue
         event_id = event.get("eventid")
-        if (event_id == "cowrie.command.input" and url in event.get("input", "")) or (
-            event_id == "cowrie.session.file_download" and event.get("url") == url
-        ):
-            recorded.add(event_id)
-print(json.dumps(sorted(recorded)))
+        if event_id == "cowrie.command.input" and command in event.get("input", ""):
+            command_recorded = True
+        elif event_id == "cowrie.session.file_download" and event.get("url") == url:
+            download_sha256 = event.get("shasum")
+print(json.dumps({"command_recorded": command_recorded, "download_sha256": download_sha256}))

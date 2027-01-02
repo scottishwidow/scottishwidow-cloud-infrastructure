@@ -1,6 +1,7 @@
 ---
 sinkhole_nginx_image: docker.io/library/nginx:1.31.11-alpine@sha256:25a0ee122bb000ec1286aa01f6dd34c8e01fb1a2c730e723398c513093cdc2c8
 sinkhole_coredns_image: docker.io/coredns/coredns:1.15.0@sha256:0a9d8c8ddf34347eb59aad9a8784f0710de88d6d112726d11d271f9bc6daca26
+sinkhole_python_image: docker.io/library/python:3.14.11-alpine3.25@sha256:9d944bbbe74e157fd2489f44c5217fdf29c5edde90a11f1a99626570ae0ce193
 
 sinkhole_user: sinkhole
 sinkhole_home: /var/lib/sinkhole
@@ -12,13 +13,17 @@ sinkhole_listen_ip: "{{ sensor_private_ip }}"
 sinkhole_http_port: "{{ (sinkhole_redirects | selectattr('port', 'equalto', 80) | first).sinkhole_port }}"
 sinkhole_https_port: "{{ (sinkhole_redirects | selectattr('port', 'equalto', 443) | first).sinkhole_port }}"
 sinkhole_dns_port: "{{ (sinkhole_redirects | selectattr('port', 'equalto', 53) | first).sinkhole_port }}"
+sinkhole_tftp_port: "{{ (sinkhole_redirects | selectattr('port', 'equalto', 69) | first).sinkhole_port }}"
+sinkhole_ftp_port: "{{ (sinkhole_redirects | selectattr('port', 'equalto', 21) | first).sinkhole_port }}"
 
 sinkhole_http_directory: "{{ sinkhole_home }}/http"
 sinkhole_dns_directory: "{{ sinkhole_home }}/dns"
+sinkhole_transfer_directory: "{{ sinkhole_home }}/transfer"
 sinkhole_quadlet_directory: "{{ sinkhole_home }}/.config/containers/systemd"
 sinkhole_services:
   - sinkhole-http.service
   - sinkhole-dns.service
+  - sinkhole-transfer.service
 
 sinkhole_certificate_subject: /C=AU/ST=Some-State/O=Internet Widgits Pty Ltd
 sinkhole_certificate_days: 3650
