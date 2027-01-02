@@ -301,6 +301,7 @@
   gather_facts: false
 
   vars:
+    verify_log_volume_stop_timeout: 10s
     verify_log_volume_mounts:
       - where: /srv/honeynet
         fsroot: /
@@ -343,6 +344,16 @@
       changed_when: false
       check_mode: false
 
+    - name: Read the stop timeouts of Suricata, EveBox and Vector  # noqa: command-instead-of-module
+      ansible.builtin.command:
+        cmd: systemctl show -p TimeoutStopUSec --value {{ item.service }}
+      loop: "{{ verify_log_volume_mounts | selectattr('service', 'defined') }}"
+      loop_control:
+        label: "{{ item.service }}"
+      register: verify_log_volume_stop_timeouts
+      changed_when: false
+      check_mode: false
+
     - name: Require each log directory on the Log Volume
       vars:
         verify_log_volume_mount: "{{ item.stdout.split() }}"
@@ -365,6 +376,15 @@
         fail_msg: "{{ item.item.service }} requires the mounts '{{ item.stdout }}', expected {{ item.item.where }}"
         quiet: true
       loop: "{{ verify_log_volume_requires.results }}"
+      loop_control:
+        label: "{{ item.item.service }}"
+
+    - name: Require that Suricata, EveBox and Vector stop before Terraform deletes the Sensor
+      ansible.builtin.assert:
+        that: item.stdout == verify_log_volume_stop_timeout
+        fail_msg: "{{ item.item.service }} has the stop timeout {{ item.stdout }}, expected {{ verify_log_volume_stop_timeout }}"
+        quiet: true
+      loop: "{{ verify_log_volume_stop_timeouts.results }}"
       loop_control:
         label: "{{ item.item.service }}"
 

@@ -8,11 +8,6 @@ variable "size" {
   type        = number
 }
 
-variable "location" {
-  description = "Hetzner location of the volume. Must match the location of the server"
-  type        = string
-}
-
 variable "format" {
   description = "Filesystem Hetzner creates on the volume. Applies only when the volume is created"
   type        = string
@@ -20,7 +15,7 @@ variable "format" {
 }
 
 variable "server_id" {
-  description = "ID of the server the volume is attached to"
+  description = "ID of the server the volume is attached to. Hetzner creates the volume in the location of this server"
   type        = number
 }
 

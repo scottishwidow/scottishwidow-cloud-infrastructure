@@ -1,2 +1,5 @@
 [Unit]
 RequiresMountsFor={{ item.target }}
+
+[Service]
+TimeoutStopSec={{ log_volume_service_stop_timeout_seconds }}

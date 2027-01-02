@@ -16,4 +16,6 @@ via off
 forwarded_for delete
 httpd_suppress_version_string on
 
+shutdown_lifetime {{ allowlist_proxy_shutdown_lifetime_seconds }} seconds
+
 coredump_dir /var/spool/squid
