@@ -54,9 +54,9 @@ The AWS account that owns the AWS Organization. It holds the organization and th
 An AWS account in the organization that is not the Management account.
 *Avoid*: Child account, sub-account, linked account
 
-**Development account**:
+**Workloads account**:
 The Member account for the workloads of every environment.
-*Avoid*: Dev account, workload account, sandbox
+*Avoid*: Development account, dev account, workload account, sandbox
 
 **Durable root**:
 A root that outlives a Teardown of its environment. No destroy workflow contains it.

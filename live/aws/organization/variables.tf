@@ -4,7 +4,7 @@ variable "aws_region" {
   default     = "eu-central-1"
 }
 
-variable "development_account_email" {
-  description = "Root user email of the Development account. Set in secret.auto.tfvars."
+variable "workloads_account_email" {
+  description = "Root user email of the Workloads account. Set in secret.auto.tfvars."
   type        = string
 }

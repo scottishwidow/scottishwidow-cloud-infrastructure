@@ -28,7 +28,7 @@ There is no workflow. Use `atmos terraform` on each root.
 
 ## Provisioning
 
-The organization and the Development account exist. Terraform imports them. It does not create them.
+The organization and the Workloads account exist. Terraform imports them. It does not create them.
 
 Do the [prerequisites](../../../README.md#prerequisites) first. The credentials must belong to the Management account.
 
@@ -47,7 +47,7 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The credentials 
      'module.organization.aws_organizations_organization.this' <organization-id>
 
    atmos terraform import aws/organization -s aws-organization \
-     'module.organization.aws_organizations_account.this["development"]' <development-account-id>
+     'module.organization.aws_organizations_account.this["workloads"]' <workloads-account-id>
    ```
 
 4. Plan, and make sure that the plan changes only tags:
@@ -72,7 +72,7 @@ There is no Teardown. Both roots are Durable roots. The organization, each Membe
 
 To add a Member account, add an entry to the `accounts` map in `main.tf`. The map key is the account name. Put its root user email in `secret.auto.tfvars`. Then plan and apply the `organization` root. Then plan and apply the `identity-center` root, which gives the group access to the new account.
 
-A plan that replaces an account fails on `prevent_destroy`. A changed map key or a wrong email in `secret.auto.tfvars` causes this. Make the key and the email match the live account.
+A plan that replaces an account fails on `prevent_destroy`. A changed map key without a `moved` block, or a wrong email in `secret.auto.tfvars`, causes this. Make the key and the email match the live account.
 
 To stop managing a Member account and keep it in the organization, do these steps from the repository root:
 
