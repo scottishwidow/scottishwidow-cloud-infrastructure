@@ -41,6 +41,8 @@ module "hunt_host" {
   tags = var.tags
 }
 
+# SSM public endpoints change address and have no AWS-managed prefix list.
+#trivy:ignore:AWS-0104
 module "hunt_host_sg" {
   source  = "terraform-aws-modules/security-group/aws"
   version = "6.0.0"

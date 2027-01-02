@@ -290,6 +290,23 @@ Cowrie versions before 3.1.13 write no download event in the first two cases. La
 
 To find these sessions, see [Fetch attempts](../../aws/honeynet/hunt/README.md#fetch-attempts).
 
+### Cowrie Telnet input
+
+Cowrie writes a `cowrie.command.input` event for each command in a Telnet session. In these cases it loses input after a successful login:
+
+| Client behavior | Result |
+| --- | --- |
+| `IAC DO ECHO` before the login, and no answer to the later `WONT ECHO` | All commands are lost. After the password, Cowrie sends `WONT ECHO` and discards each line until the answer comes. If no answer comes, the login completes only when the connection closes. This is a [Cowrie limitation](https://github.com/cowrie/cowrie/blob/v3.1.14/src/cowrie/telnet/userauth.py), and no Cowrie setting prevents it. |
+| An invalid byte after `IAC` | Cowrie writes a `cowrie.telnet.error` event and closes the session. |
+| Ctrl+D alone on an empty line | Cowrie closes the session. |
+| A Telnet subnegotiation with no end | All later input is lost. |
+| A last line with no line end | That line is lost. |
+| A command split between the packet with the password and the next packet | The first part is lost. |
+
+Cowrie does not lose complete lines that the client sends before the shell starts.
+
+To find these sessions, see [Lost Telnet input](../../aws/honeynet/hunt/README.md#lost-telnet-input).
+
 ### Address Registry refresh
 
 The Hunt views read one pinned Registry Release. The pins are the `corpus_views_address_registry_*` values in [`roles/corpus_views/defaults/main.yml`](../../aws/honeynet/hunt/ansible/roles/corpus_views/defaults/main.yml). DB-IP keeps only the current and the previous month online, so upload a month before it goes offline. The `corpus` root must exist. The Honeynet and the Hunt Host need not exist.
