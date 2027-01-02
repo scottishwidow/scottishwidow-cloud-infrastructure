@@ -21,7 +21,7 @@
   become: false
 
   vars_files:
-    - ../../../../../hetzner/honeynet/ansible/vars/sinkhole.yml
+    - ../../../../../../hetzner/honeynet/ansible/vars/sinkhole.yml
     - ../roles/duckdb/defaults/main.yml
     - ../roles/corpus_views/defaults/main.yml
     - ../roles/notebook/defaults/main.yml

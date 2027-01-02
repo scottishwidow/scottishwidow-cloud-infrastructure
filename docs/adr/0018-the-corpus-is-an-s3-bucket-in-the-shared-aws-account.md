@@ -4,7 +4,7 @@ Date: 2026-10-23
 
 ## Status
 
-Accepted
+Replaced by [ADR-0039](./0039-the-corpus-is-in-the-workloads-account.md)
 
 ## Context
 

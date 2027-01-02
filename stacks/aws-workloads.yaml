@@ -1,0 +1,11 @@
+terraform:
+  vars:
+    aws_account_id: !env AWS_WORKLOADS_ACCOUNT_ID
+
+components:
+  terraform:
+    aws/workloads/honeynet/corpus: {}
+    aws/workloads/honeynet/sensor_writer:
+      env:
+        HCLOUD_TOKEN: !env HONEYNET_HCLOUD_TOKEN
+    aws/workloads/honeynet/hunt: {}

@@ -51,7 +51,7 @@ flowchart LR
         end
     end
 
-    subgraph aws["AWS"]
+    subgraph aws["AWS: Workloads account"]
         rolesanywhere["IAM Roles Anywhere<br/>trust anchor = Sensor CA<br/>writer role"]
         corpus[("Corpus bucket<br/>source= / host= / dt=")]
         hunt["Hunt Host<br/>DuckDB, hunt command, JupyterLab<br/>no inbound ports"]
@@ -127,7 +127,7 @@ Every packet between the internet and a Honeypot goes through the Sensor. The Ho
 | Honeypot apt and image pulls | Squid on `10.20.0.2:3128` | Allowlisted domains only. |
 | Operator SSH | Sensor `:2222`, then ProxyCommand to Honeypot `:22` | Key only, from `admin_cidrs`. |
 | Session Evidence | Honeypot Vector to Sensor Vector on `10.20.0.2:6000` | The Sensor forwards records from known sources and hosts only. |
-| Telemetry to the Corpus | Sensor Vector to S3 over HTTPS, with Roles Anywhere credentials | Gzip objects under `source=/host=/dt=`. The [`corpus` lifecycle rule](../../aws/honeynet/corpus/README.md#resources) expires them. |
+| Telemetry to the Corpus | Sensor Vector to S3 over HTTPS, with Roles Anywhere credentials | Gzip objects under `source=/host=/dt=`. The [`corpus` lifecycle rule](../../aws/workloads/honeynet/corpus/README.md#resources) expires them. |
 | Honeypot time | timesyncd to chrony on Sensor `udp 123` | The Honeypot ignores time servers from DHCP. |
 | Hunt | Operator SSM session to the Hunt Host. DuckDB reads the Corpus over HTTPS. | Read only. The Hunt Host accepts no inbound connections. |
 
@@ -149,21 +149,21 @@ The ports are the same on every Honeypot Address.
 
 ## Terraform roots
 
-Each root except `bootstrap` keeps its state in `tf-state-scottishwidow-hetzner`. `bootstrap` keeps its state locally.
+Each root keeps its state in `tf-state-scottishwidow-workloads`. The AWS roots are in the `aws-workloads` stack, and the other roots are in the `hetzner-honeynet` stack.
 
 | Root | Stack component | State key | Owns |
 | --- | --- | --- | --- |
-| `bootstrap/` | `hetzner/honeynet/bootstrap` | None | The Hetzner SSH key and the Honeypot Addresses |
-| [`live/aws/honeynet/corpus/`](../../aws/honeynet/corpus/README.md) | `aws/honeynet/corpus` | `honeynet/corpus/terraform.tfstate` | The Corpus bucket and the Address Registry bucket |
-| [`live/aws/honeynet/sensor_writer/`](../../aws/honeynet/sensor_writer/README.md) | `aws/honeynet/sensor_writer` | `honeynet/sensor_writer/terraform.tfstate` | The Sensor writer role and the Roles Anywhere trust anchor |
-| `network/` | `hetzner/honeynet/network` | `honeynet/network/terraform.tfstate` | The network `10.20.0.0/24` and its route to the Sensor |
-| `sensor/` | `hetzner/honeynet/sensor` | `honeynet/sensor/terraform.tfstate` | The Sensor, its firewall and the Log Volume |
-| `honeypots/` | `hetzner/honeynet/honeypots` | `honeynet/honeypots/terraform.tfstate` | The Honeypots |
-| [`live/aws/honeynet/hunt/`](../../aws/honeynet/hunt/README.md) | `aws/honeynet/hunt` | `honeynet/hunt/terraform.tfstate` | The Hunt Host, its VPC and its scratch bucket |
+| `bootstrap/` | `hetzner/honeynet/bootstrap` | `hetzner/honeynet/bootstrap/terraform.tfstate` | The Hetzner SSH key and the Honeypot Addresses |
+| [`live/aws/workloads/honeynet/corpus/`](../../aws/workloads/honeynet/corpus/README.md) | `aws/workloads/honeynet/corpus` | `aws/workloads/honeynet/corpus/terraform.tfstate` | The Corpus bucket and the Address Registry bucket |
+| [`live/aws/workloads/honeynet/sensor_writer/`](../../aws/workloads/honeynet/sensor_writer/README.md) | `aws/workloads/honeynet/sensor_writer` | `aws/workloads/honeynet/sensor_writer/terraform.tfstate` | The Sensor writer role and the Roles Anywhere trust anchor |
+| `network/` | `hetzner/honeynet/network` | `hetzner/honeynet/network/terraform.tfstate` | The network `10.20.0.0/24` and its route to the Sensor |
+| `sensor/` | `hetzner/honeynet/sensor` | `hetzner/honeynet/sensor/terraform.tfstate` | The Sensor, its firewall and the Log Volume |
+| `honeypots/` | `hetzner/honeynet/honeypots` | `hetzner/honeynet/honeypots/terraform.tfstate` | The Honeypots |
+| [`live/aws/workloads/honeynet/hunt/`](../../aws/workloads/honeynet/hunt/README.md) | `aws/workloads/honeynet/hunt` | `aws/workloads/honeynet/hunt/terraform.tfstate` | The Hunt Host, its VPC and its scratch bucket |
 
 ## Workflows
 
-The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE` and `AWS_MANAGEMENT_ACCOUNT_ID`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt`, `hunt-notebook`, `refresh-address-registry` and `destroy-corpus` also need `HONEYNET_HCLOUD_TOKEN`.
+The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_PROFILE`, a profile of the Workloads account, and `AWS_WORKLOADS_ACCOUNT_ID`. All workflows except `apply-hunt`, `configure-hunt`, `verify-hunt`, `hunt-notebook`, `refresh-address-registry` and `destroy-corpus` also need `HONEYNET_HCLOUD_TOKEN`.
 
 | Workflow | Does |
 | --- | --- |
@@ -180,7 +180,7 @@ The workflows are in `stacks/workflows/honeynet.yaml`. All workflows need `AWS_P
 
 ## Provisioning
 
-Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet keeps its state in the bucket that `live/hetzner/bootstrap` creates. Run the commands in this section and in [Teardown](#teardown) from the repository root.
+Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet keeps its state in the bucket that `live/aws/workloads/bootstrap` creates. Run the commands in this section and in [Teardown](#teardown) from the repository root.
 
 1. Create a key pair for the Honeynet only, at `~/.ssh/honeynet`. Do not use a key that is trusted elsewhere.
 2. Set `admin_cidrs` in `sensor/terraform.tfvars`. This file is not in Git.
@@ -200,7 +200,7 @@ Do the [prerequisites](../../../README.md#prerequisites) first. The Honeynet kee
 
    The tests are in `ansible/tests/`. A test removes its probe objects in the Corpus, its nftables table and its scratch certificate also when it fails. The tests of a Honeypot run one time for each Honeypot. The tests that look for a record in the Corpus restart Vector on the Sensor. They do not check the Vector batch timer. In IPS mode, the fail-open tests stop Suricata and start it again.
 
-   `bootstrap` creates the Hetzner SSH key and the Honeypot Addresses, and keeps its state locally. The `sensor_writer` root reads the Sensor primary IPv4 by name and the `sensor` root reads each Honeypot Address by name, so `bootstrap` comes before them.
+   `bootstrap` creates the Hetzner SSH key and the Honeypot Addresses. The `sensor_writer` root reads the Sensor primary IPv4 by name and the `sensor` root reads each Honeypot Address by name, so `bootstrap` comes before them.
 
 4. Configure and verify the Hunt Host:
 
@@ -226,7 +226,7 @@ The order is fixed:
 To plan one root, run Atmos directly. The `sensor_writer` root reads `pki/ca.crt` and the Sensor primary IP at plan, so `pki/` and `bootstrap` must exist:
 
 ```sh
-atmos terraform plan aws/honeynet/sensor_writer -s honeynet
+atmos terraform plan aws/workloads/honeynet/sensor_writer -s aws-workloads
 ```
 
 ## Teardown
@@ -239,7 +239,7 @@ The workflow does not turn off delete protection. Do these steps by hand first:
 2. Set `delete_protection = false` on `hcloud_primary_ip.sensor` and on the `honeypot_address` module in `bootstrap/main.tf`, then apply `bootstrap`:
 
    ```sh
-   atmos terraform apply hetzner/honeynet/bootstrap -s honeynet
+   atmos terraform apply hetzner/honeynet/bootstrap -s hetzner-honeynet
    ```
 
 3. Run the Teardown:
@@ -277,8 +277,8 @@ A full teardown deletes the Corpus, all retained telemetry and the Address Regis
   - Increase `rev` when you change a rule.
 
   Then run `atmos workflow configure -f honeynet` and `atmos workflow verify -f honeynet`. `verify` fails when a local rule does not load. To count the alerts, query `hunt_rule_hits` on the Hunt Host.
-- **Hunt.** To start, run or stop the Hunt Host on its own, see the [`hunt` README](../../aws/honeynet/hunt/README.md).
-- **Hunt notebook.** Run `atmos workflow hunt-notebook -f honeynet`, then open the URL that it prints. Press Ctrl+C to close the forward. See [Notebook](../../aws/honeynet/hunt/README.md#notebook).
+- **Hunt.** To start, run or stop the Hunt Host on its own, see the [`hunt` README](../../aws/workloads/honeynet/hunt/README.md).
+- **Hunt notebook.** Run `atmos workflow hunt-notebook -f honeynet`, then open the URL that it prints. Press Ctrl+C to close the forward. See [Notebook](../../aws/workloads/honeynet/hunt/README.md#notebook).
 
 ### Cowrie fetches
 
@@ -294,7 +294,7 @@ Cowrie writes a `cowrie.session.file_download` or `cowrie.session.file_download.
 
 Cowrie versions before 3.1.13 write no download event in the first two cases. Later versions write a `cowrie.session.file_download.failed` event with an `error` field.
 
-To find these sessions, see [Fetch attempts](../../aws/honeynet/hunt/README.md#fetch-attempts).
+To find these sessions, see [Fetch attempts](../../aws/workloads/honeynet/hunt/README.md#fetch-attempts).
 
 ### Cowrie Telnet input
 
@@ -311,11 +311,11 @@ Cowrie writes a `cowrie.command.input` event for each command in a Telnet sessio
 
 Cowrie does not lose complete lines that the client sends before the shell starts.
 
-To find these sessions, see [Lost Telnet input](../../aws/honeynet/hunt/README.md#lost-telnet-input).
+To find these sessions, see [Lost Telnet input](../../aws/workloads/honeynet/hunt/README.md#lost-telnet-input).
 
 ### Cowrie TTY logs
 
-Cowrie writes the input and the output of each shell and exec command to a TTY log. The `cowrie-tty-export` service on each Honeypot writes the frames of each closed log as NDJSON records, and Vector sends them to the Corpus as the source `cowrie_tty`. To read the output, see [Session output](../../aws/honeynet/hunt/README.md#session-output).
+Cowrie writes the input and the output of each shell and exec command to a TTY log. The `cowrie-tty-export` service on each Honeypot writes the frames of each closed log as NDJSON records, and Vector sends them to the Corpus as the source `cowrie_tty`. To read the output, see [Session output](../../aws/workloads/honeynet/hunt/README.md#session-output).
 
 - **Duplicates.** Cowrie deletes a closed log when a log with the same input exists, although the output can differ. The service makes a hard link to each log when Cowrie creates it, so it keeps the data of both.
 - **Session ID.** The name of an SSH log holds the session ID. The name of a Telnet log holds `None`. For a Telnet log, the service takes the session from the `cowrie.log.closed` event in `cowrie.json` that has the same open time, close time and output size.
@@ -332,7 +332,7 @@ These limits apply:
 
 ### Address Registry refresh
 
-The Hunt views read one pinned Registry Release. The pins are the `corpus_views_address_registry_*` values in [`roles/corpus_views/defaults/main.yml`](../../aws/honeynet/hunt/ansible/roles/corpus_views/defaults/main.yml). DB-IP keeps only the current and the previous month online, so upload a month before it goes offline. The `corpus` root must exist. The Honeynet and the Hunt Host need not exist.
+The Hunt views read one pinned Registry Release. The pins are the `corpus_views_address_registry_*` values in [`roles/corpus_views/defaults/main.yml`](../../aws/workloads/honeynet/hunt/ansible/roles/corpus_views/defaults/main.yml). DB-IP keeps only the current and the previous month online, so upload a month before it goes offline. The `corpus` root must exist. The Honeynet and the Hunt Host need not exist.
 
 Do these steps from the repository root:
 
@@ -364,12 +364,12 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - To remove a Honeypot, first set `delete_protection = false` on the `honeypot_address` module and apply `bootstrap`. Then decrease `honeypot_count`, and apply `honeypots`, `sensor` and `bootstrap`, in that order. Set `delete_protection` back to `true` and apply `bootstrap` again.
 - Do not open Containment. Send new outbound protocols to the Sinkhole.
 - The Honeynet collects no malware samples.
-- To revoke the Sensor credential, see [Operation](../../aws/honeynet/sensor_writer/README.md#operation) in the `sensor_writer` README. There is no CRL.
+- To revoke the Sensor credential, see [Operation](../../aws/workloads/honeynet/sensor_writer/README.md#operation) in the `sensor_writer` README. There is no CRL.
 - Terraform shuts the Sensor down before it deletes it, so that systemd stops Suricata, EveBox and Vector and unmounts the Log Volume. If the apply warns that the server did not finish shutting down gracefully, the last records in `eve.json` can be damaged. Check `eve.json` for lines that are not valid JSON. See [ADR-0036](../../../docs/adr/0036-terraform-shuts-the-sensor-down-before-the-log-volume-moves.md).
-- The Log Volume has delete protection. To destroy the Sensor and keep the logs, run `atmos terraform state rm hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this` before the `destroy` workflow. Before the next `apply`, import it again with `atmos terraform import hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this <volume_id>`.
+- The Log Volume has delete protection. To destroy the Sensor and keep the logs, run `atmos terraform state rm hetzner/honeynet/sensor -s hetzner-honeynet module.sensor_log_volume.hcloud_volume.this` before the `destroy` workflow. Before the next `apply`, import it again with `atmos terraform import hetzner/honeynet/sensor -s hetzner-honeynet module.sensor_log_volume.hcloud_volume.this <volume_id>`.
 - To delete the Log Volume, set `delete_protection = false` on the `sensor_log_volume` module, apply `sensor`, then run the `destroy` workflow.
 - Every banner and identity comes from `honeypot_persona`. It joins `honeypot_release` in `ansible/playbooks/group_vars/all.yml`, which every Persona shares, and `honeypot_identity` in `ansible/playbooks/host_vars/<Honeypot>.yml`. Do not set a banner in a role. The port 445 reply makes no Persona claim. It is `opencanary_smb_reply` in `group_vars/all.yml`.
-- The Sinkhole response body comes from `sinkhole_response_body` in `ansible/vars/sinkhole.yml`. The Hunt also reads this file. See the `sinkholed` rule in the [Hunt README](../../aws/honeynet/hunt/README.md#rules).
+- The Sinkhole response body comes from `sinkhole_response_body` in `ansible/vars/sinkhole.yml`. The Hunt also reads this file. See the `sinkholed` rule in the [Hunt README](../../aws/workloads/honeynet/hunt/README.md#rules).
 
 ## Decisions
 
@@ -388,3 +388,4 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - [ADR-0035](../../../docs/adr/0035-honeypot-addresses-are-floating-ips-on-the-one-sensor.md): the Honeypot Addresses
 - [ADR-0036](../../../docs/adr/0036-terraform-shuts-the-sensor-down-before-the-log-volume-moves.md): the Sensor shutdown before the Log Volume moves
 - [ADR-0038](../../../docs/adr/0038-pytest-with-testinfra-checks-the-path-into-the-corpus.md): pytest checks the path into the Corpus
+- [ADR-0039](../../../docs/adr/0039-the-corpus-is-in-the-workloads-account.md): the Corpus is in the Workloads account
