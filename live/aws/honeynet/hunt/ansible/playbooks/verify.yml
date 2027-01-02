@@ -55,7 +55,8 @@
     verify_produced_samples: "{{ verify_produced_sample_marks.stdout | default('[]', true) | from_json }}"
     verify_produced_counts: "{{ verify_produced_session.stdout | default('[{}]', true) | from_json | first }}"
     verify_system_checks: "{{ verify_system_checks_matches.stdout | default('[]', true) | from_json }}"
-    verify_system_checks_rows: "{{ verify_system_checks_verification.stdout | default('[{}]', true) | from_json | first }}"
+    verify_probe_flush_samples: "{{ verify_probe_flush_matches.stdout | default('[]', true) | from_json }}"
+    verify_unexpected_techniques: "{{ verify_unexpected_technique_rows.stdout | default('[{}]', true) | from_json | first }}"
     # Suricata logs a flow only after the flow times out, and Vector then batches it.
     verify_flow_delivery_retries: 60
     verify_flow_delivery_delay: 10
@@ -575,7 +576,7 @@
           The T1497.001 System Checks pattern matches the check_ token sample and none of the
           {{ verify_system_checks | rejectattr('expected') | list | length }} negative samples.
 
-    - name: Count the System Checks rows of the Honeynet verification run
+    - name: Match the directory probe and firewall flush patterns against sample inputs
       ansible.builtin.command:
         argv:
           - "{{ duckdb_hunt_command_path }}"
@@ -583,27 +584,91 @@
           - -bail
           - -c
           - >-
-            SELECT count(*) AS techniques
-            FROM session_techniques
-            WHERE dt >= current_date - {{ verify_probe_lookback_days }}
-              AND technique_id = 'T1497.001'
-              AND verification;
-      register: verify_system_checks_verification
+            SELECT
+                sample.input,
+                sample.expected,
+                count(technique.pattern) AS patterns,
+                coalesce(
+                    string_agg(technique.technique_id, ', ' ORDER BY technique.technique_id)
+                        FILTER (WHERE regexp_matches(sample.input, technique.pattern)),
+                    ''
+                ) AS matched
+            FROM (VALUES
+                ('>/var/run/.x&&cd /var/run;>/mnt/.x&&cd /mnt;', 'T1083'),
+                ('>/var/.f && chmod 777 /var/.f && /var/.f && cd /var/;', 'T1083'),
+                ('> /tmp/0 && chmod 777 /tmp/0 && /tmp/0 && cd /tmp/', 'T1083'),
+                ('/bin/busybox echo > /tmp/.fxcat && sh /tmp/.fxcat && cd /tmp/', 'T1083'),
+                ('echo test > /tmp/a', ''),
+                ('cd /tmp', ''),
+                ('echo x > /tmp/a; cd /tmp', ''),
+                ('make > /dev/null && cd /tmp', ''),
+                ('ls 2>/dev/null && cd /tmp', ''),
+                ('iptables -F', 'T1562.004'),
+                ('iptables --flush', 'T1562.004'),
+                ('iptables -F INPUT', 'T1562.004'),
+                ('/sbin/iptables -t nat -F', 'T1562.004'),
+                ('iptables -L', ''),
+                ('iptables -A INPUT -j DROP', '')
+            ) AS sample (input, expected)
+            LEFT JOIN session_technique_patterns AS technique
+                ON (technique.technique_id, technique.technique_name) IN (
+                    ('T1083', 'File and Directory Discovery'),
+                    ('T1562.004', 'Disable or Modify System Firewall')
+                )
+            GROUP BY sample.input, sample.expected
+            ORDER BY sample.input;
+      register: verify_probe_flush_matches
       changed_when: false
       failed_when: false
 
-    - name: Require no System Checks row for the Honeynet verification run
+    - name: Require the directory probe and firewall flush patterns to match their positive samples only
       ansible.builtin.assert:
         that:
-          - verify_system_checks_verification.rc == 0
-          - verify_system_checks_rows.techniques | default(-1) | int == 0
+          - verify_probe_flush_matches.rc == 0
+          - verify_probe_flush_samples | length == 15
+          - verify_probe_flush_samples | map(attribute='patterns') | map('int') | unique | list == [2]
+          - verify_probe_flush_samples | map(attribute='matched') | list == verify_probe_flush_samples | map(attribute='expected') | list
         fail_msg: >-
-          session_techniques gives {{ verify_system_checks_rows.techniques | default('no') }} T1497.001 rows for
-          verification traffic in the last {{ verify_probe_lookback_days }} days. The pattern is too wide.
-          rc={{ verify_system_checks_verification.rc | default('none') }} stdout={{ verify_system_checks_verification.stdout | default('') }}
-          stderr={{ verify_system_checks_verification.stderr | default('') }}
+          session_technique_patterns does not have one T1083 and one T1562.004 pattern that match their
+          positive samples only. Result: {{ verify_probe_flush_samples }}.
+          rc={{ verify_probe_flush_matches.rc | default('none') }} stdout={{ verify_probe_flush_matches.stdout | default('') }}
+          stderr={{ verify_probe_flush_matches.stderr | default('') }}
         success_msg: >-
-          session_techniques gives no T1497.001 row for verification traffic in the last
+          The T1083 and T1562.004 patterns give the expected result for all
+          {{ verify_probe_flush_samples | length }} sample inputs.
+
+    - name: Count the technique rows that must not occur for the Honeynet verification run
+      ansible.builtin.command:
+        argv:
+          - "{{ duckdb_hunt_command_path }}"
+          - -json
+          - -bail
+          - -c
+          - >-
+            SELECT
+                count(*) AS techniques,
+                string_agg(DISTINCT technique_id, ', ') AS technique_ids
+            FROM session_techniques
+            WHERE dt >= current_date - {{ verify_probe_lookback_days }}
+              AND technique_id IN ('T1083', 'T1497.001', 'T1562.004')
+              AND verification;
+      register: verify_unexpected_technique_rows
+      changed_when: false
+      failed_when: false
+
+    - name: Require no System Checks, directory probe or firewall flush row for the Honeynet verification run
+      ansible.builtin.assert:
+        that:
+          - verify_unexpected_technique_rows.rc == 0
+          - verify_unexpected_techniques.techniques | default(-1) | int == 0
+        fail_msg: >-
+          session_techniques gives {{ verify_unexpected_techniques.techniques | default('no') }} rows for verification
+          traffic in the last {{ verify_probe_lookback_days }} days, for the techniques
+          {{ verify_unexpected_techniques.technique_ids | default('unknown', true) }}. A pattern is too wide.
+          rc={{ verify_unexpected_technique_rows.rc | default('none') }} stdout={{ verify_unexpected_technique_rows.stdout | default('') }}
+          stderr={{ verify_unexpected_technique_rows.stderr | default('') }}
+        success_msg: >-
+          session_techniques gives no T1083, T1497.001 or T1562.004 row for verification traffic in the last
           {{ verify_probe_lookback_days }} days.
 
     - name: Read the download counts of the verification download session
