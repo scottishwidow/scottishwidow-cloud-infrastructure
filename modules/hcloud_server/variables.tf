@@ -64,3 +64,9 @@ variable "user_data" {
   type        = string
   default     = null
 }
+
+variable "shutdown_before_deletion" {
+  description = "Shut the server down gracefully before Terraform deletes it. The provider deletes the server with a warning if the shutdown takes more than about 30 seconds"
+  type        = bool
+  default     = false
+}

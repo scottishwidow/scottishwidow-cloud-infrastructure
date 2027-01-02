@@ -13,3 +13,6 @@ allowlist_proxy_domains:
   - .docker.com
   - apt.vector.dev
   - keys.datadoghq.com
+
+# The Squid default of 30 seconds is longer than the hcloud provider waits for the Sensor shutdown.
+allowlist_proxy_shutdown_lifetime_seconds: 5

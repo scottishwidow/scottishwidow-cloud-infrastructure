@@ -15,4 +15,8 @@ log_volume_bind_mounts:
     service: vector.service
     mode: "0750"
 
+# The hcloud provider deletes the Sensor about 30 seconds after it requests the shutdown.
+# systemd can use this time twice for Suricata: for its stop command, then for SIGTERM.
+log_volume_service_stop_timeout_seconds: 10
+
 log_volume_mount_unit: "{{ log_volume_mount_point[1:] | replace('/', '-') }}.mount"

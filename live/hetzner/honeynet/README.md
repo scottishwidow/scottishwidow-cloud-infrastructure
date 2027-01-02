@@ -110,7 +110,7 @@ flowchart LR
 | `honeypot-1`, `honeypot-2` | `10.20.0.11`, `10.20.0.12`, no public IP | Cowrie and OpenCanary in Docker, the TTY log exporter, Vector, timesyncd |
 | Hunt Host | AWS VPC public subnet, no inbound ports | DuckDB, the `hunt` command, JupyterLab on `127.0.0.1` |
 
-The Log Volume is attached to the Sensor at `/srv/honeynet`. It holds `/var/log/suricata` and `/var/lib/evebox`, and it stays when Terraform replaces the Sensor.
+The Log Volume is attached to the Sensor at `/srv/honeynet`. It holds `/var/log/suricata`, `/var/lib/evebox` and `/var/lib/vector`, and it stays when Terraform replaces the Sensor.
 
 The Honeypot Address of `honeypot-1` is the Sensor primary IPv4. The Honeypot Address of each further Honeypot is a Floating IPv4. The Sensor starts its own connections from the primary IPv4.
 
@@ -365,6 +365,7 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - Do not open Containment. Send new outbound protocols to the Sinkhole.
 - The Honeynet collects no malware samples.
 - To revoke the Sensor credential, see [Operation](../../aws/honeynet/sensor_writer/README.md#operation) in the `sensor_writer` README. There is no CRL.
+- Terraform shuts the Sensor down before it deletes it, so that systemd stops Suricata, EveBox and Vector and unmounts the Log Volume. If the apply warns that the server did not finish shutting down gracefully, the last records in `eve.json` can be damaged. Check `eve.json` for lines that are not valid JSON. See [ADR-0036](../../../docs/adr/0036-terraform-shuts-the-sensor-down-before-the-log-volume-moves.md).
 - The Log Volume has delete protection. To destroy the Sensor and keep the logs, run `atmos terraform state rm hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this` before the `destroy` workflow. Before the next `apply`, import it again with `atmos terraform import hetzner/honeynet/sensor -s honeynet module.sensor_log_volume.hcloud_volume.this <volume_id>`.
 - To delete the Log Volume, set `delete_protection = false` on the `sensor_log_volume` module, apply `sensor`, then run the `destroy` workflow.
 - Every banner and identity comes from `honeypot_persona`. It joins `honeypot_release` in `ansible/playbooks/group_vars/all.yml`, which every Persona shares, and `honeypot_identity` in `ansible/playbooks/host_vars/<Honeypot>.yml`. Do not set a banner in a role. The port 445 reply makes no Persona claim. It is `opencanary_smb_reply` in `group_vars/all.yml`.
@@ -386,3 +387,4 @@ IP Geolocation by [DB-IP](https://db-ip.com).
 - [ADR-0033](../../../docs/adr/0033-the-shape-of-a-check-decides-between-pytest-and-ansible.md): the shape of a check decides between pytest and Ansible
 - [ADR-0034](../../../docs/adr/0034-each-honeypot-has-its-own-persona.md): one Persona for each Honeypot
 - [ADR-0035](../../../docs/adr/0035-honeypot-addresses-are-floating-ips-on-the-one-sensor.md): the Honeypot Addresses
+- [ADR-0036](../../../docs/adr/0036-terraform-shuts-the-sensor-down-before-the-log-volume-moves.md): the Sensor shutdown before the Log Volume moves
